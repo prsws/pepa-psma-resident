@@ -1,5 +1,6 @@
 # PSMA resident half: settings. Copy to /etc/psma-resident/resident.toml.
-# These are the starting values of docs/DESIGN.md section 3. A missing line means that value.
+# These are the starting values of docs/DESIGN.md. A missing line means that value.
+# No passwords here: they go in resident.env.
 # Durations: "90s", "3m", "24h", "1h 30m".
 
 [timing]
@@ -28,3 +29,25 @@ postgres = "120s"
 repairs_in_a_day = 5
 reminder_every = "24h"
 silent_again_within = "10m"
+
+[ask]                         # where each part is asked; Postgres is PG_DSN in resident.env
+ha03 = "http://127.0.0.1:8123/manifest.json"
+ha03-matter = "http://127.0.0.1:5580/health"
+llmfm = "http://127.0.0.1:8766/status.json"
+uptime-kuma = "http://127.0.0.1:3001/api/entry-page"
+nut = "127.0.0.1:3493"
+peanut = "http://127.0.0.1:8080/api/ping"
+ups-logger = "/run/psma-ups-logger/heartbeat"
+
+[mail]                        # with no "to", email is off and the log shows what would have gone
+#host = "mail.example.org"
+#from = "psma@example.org"
+#to = "you@example.org"
+port = 587
+security = "starttls"         # or "tls", usually with port 465; never without TLS
+
+[places]
+state_dir = "/var/lib/psma-resident"
+hands_off_dir = "/var/lib/psma-hands-off"   # writable by root and the operators group only
+repair_socket = "/run/psma-repair.sock"
+repair_marks = "/run/psma-repair"

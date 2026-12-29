@@ -1,0 +1,16 @@
+[Unit]
+Description=PSMA repair requests
+Documentation=https://github.com/prsws/pepa-psma-resident
+# To turn all repairs off while watching goes on: systemctl stop psma-repair.socket
+# It comes back at the next boot. To keep it off: systemctl disable --now psma-repair.socket
+
+[Socket]
+ListenStream=/run/psma-repair.sock
+SocketUser=psma-resident
+SocketGroup=root
+SocketMode=0600
+Accept=yes
+MaxConnections=8
+
+[Install]
+WantedBy=sockets.target

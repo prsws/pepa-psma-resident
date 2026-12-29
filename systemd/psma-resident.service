@@ -1,0 +1,42 @@
+[Unit]
+Description=PSMA resident half: watches PSMA's own components
+Documentation=https://github.com/prsws/pepa-psma-resident
+# Order only. Nothing here may start psma-repair.socket: stopping that socket is how a person
+# turns repairs off, and a restart of this service must not turn them on again.
+After=network-online.target docker.service psma-repair.socket
+Wants=network-online.target
+# Never give up restarting it.
+StartLimitIntervalSec=0
+
+[Service]
+Type=notify
+NotifyAccess=main
+User=psma-resident
+Group=psma-resident
+EnvironmentFile=/etc/psma-resident/resident.env
+WorkingDirectory=/opt/psma-resident
+ExecStart=/usr/bin/python3 -m psma_resident.loop
+Restart=always
+RestartSec=10
+# The loop reports at the end of every pass (30 s). Two minutes without a report: restart it.
+WatchdogSec=120
+TimeoutStopSec=30
+# Readable by all, so that "psma status" and "psma hands-off" work without root. No secrets there.
+StateDirectory=psma-resident
+StateDirectoryMode=0755
+UMask=0022
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+NoNewPrivileges=true
+CapabilityBoundingSet=
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+RestrictSUIDSGID=true
+LockPersonality=true
+
+[Install]
+WantedBy=multi-user.target
