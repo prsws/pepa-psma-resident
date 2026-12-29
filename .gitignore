@@ -2,3 +2,5 @@
 docs/private/
 
 .idea/
+
+__pycache__/
