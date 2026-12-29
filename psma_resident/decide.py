@@ -9,20 +9,28 @@ exploration page) or "D" (docs/DESIGN.md).
 Actions come out in the order to carry them out: records first, then the repair, then emails.
 """
 import copy
+from collections.abc import Mapping
 from datetime import datetime, timedelta
 
 from . import wording
 from .config import Settings
 from .model import (ALL, COMPONENTS, Action, Alert, Answer, Attempt, ComponentState, Handling,
                     HandlingChange, HandsOffEntered, Mail, MailKind, MailQueued, Problem, Repair,
-                    RepairFinished, RepairStarted, RunStarted, Seen, State, Status, StatusChange)
+                    RepairDone, RepairFinished, RepairStarted, RunStarted, Seen, State, Status,
+                    StatusChange)
 
 DAY = timedelta(hours=24)  # reasons 3 and 4 are written as "in a day" and "every 24 hours"
 
 
 def start(saved: State | None, now: datetime, after_boot: bool,
-          cfg: Settings) -> tuple[State, list[Action]]:
-    """PSMA has just started. What it was doing comes back; every status is Waiting (D4)."""
+          cfg: Settings, commands: Mapping[str, RepairDone | None] | None = None,
+          ) -> tuple[State, list[Action]]:
+    """PSMA has just started. What it was doing comes back; every status is Waiting (D4).
+
+    `commands` is what the repair helper knows about restarts that had no result when PSMA
+    stopped: how one ended, or None if it never ran. One it cannot tell about is left out.
+    """
+    commands = commands or {}
     state = copy.deepcopy(saved) or State(now, now, {n: ComponentState() for n in COMPONENTS})
     state.started = now
     state.grace_until = now + (cfg.grace_after_boot if after_boot else cfg.grace_after_restart)
@@ -33,9 +41,20 @@ def start(saved: State | None, now: datetime, after_boot: bool,
         c.status = Status.WAITING
         c.healthy_since = c.waiting_for_others = None
         if c.attempts and c.attempts[-1].finished is None:
-            # Its result went to a PSMA that is gone. It counts, and settling starts now.
-            c.attempts[-1].finished = now
-            actions.append(RepairFinished(now, name, len(c.attempts), None, "PSMA restarted"))
+            number = len(c.attempts)
+            if name in commands and commands[name] is None:
+                # PSMA stopped before asking for it. The attempt is given back, and the rules
+                # decide again: a hands-off or a recovery since then must be able to stop it.
+                c.attempts.pop()
+                c.outage_repairs = max(0, c.outage_repairs - 1)
+                actions.append(RepairFinished(now, name, number, None,
+                                              "never ran: PSMA stopped first"))
+                continue
+            # Otherwise it counts. With no known end, settling starts now.
+            done = commands.get(name) or RepairDone(name, now, None, "PSMA restarted")
+            c.attempts[-1].finished, c.attempts[-1].exit_code = done.at, done.exit_code
+            actions.append(RepairFinished(now, name, number, done.exit_code, done.output,
+                                          done.seconds))
     return state, actions
 
 
@@ -81,14 +100,14 @@ class _Pass:
             if last is None or last.finished:
                 continue
             if name in done:
-                last.finished, last.exit_code, output = (
-                    done[name].at, done[name].exit_code, done[name].output)
+                last.finished, last.exit_code, output, seconds = (
+                    done[name].at, done[name].exit_code, done[name].output, done[name].seconds)
             elif self.now - last.started >= self.cfg.command_deadline:
-                last.finished, output = self.now, "no result"
+                last.finished, output, seconds = self.now, "no result", None
             else:
                 continue
             self.records.append(RepairFinished(self.now, name, len(c.attempts), last.exit_code,
-                                               output))
+                                               output, seconds))
 
     # ------------------------------------------------------------ status: facts only (§4)
 

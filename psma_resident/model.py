@@ -121,6 +121,7 @@ class Answer:
     at: datetime | None
     detail: str = ""
     starting_up: bool = False  # Postgres refused because it is replaying its log
+    login_rejected: bool = False  # Postgres replied, and the reply was no
 
 
 @dataclass(frozen=True)
@@ -130,6 +131,7 @@ class RepairDone:
     at: datetime
     exit_code: int | None
     output: str = ""
+    seconds: float | None = None  # how long it took, as the repair helper measured it
 
 
 @dataclass(frozen=True)
@@ -201,6 +203,21 @@ class RunStarted:
 
 
 @dataclass(frozen=True)
+class RunStopped:
+    """A clean stop. A crash leaves none; the next start records the gap."""
+    at: datetime
+
+
+@dataclass(frozen=True)
+class RunGap:
+    """PSMA was not running, or not finishing its passes, since its last finished pass."""
+    at: datetime
+    since: datetime
+    clean_stop: bool
+    rebooted: bool
+
+
+@dataclass(frozen=True)
 class StatusChange:
     at: datetime
     component: str
@@ -232,6 +249,7 @@ class RepairFinished:
     number: int
     exit_code: int | None  # None: no result was seen
     output: str
+    seconds: float | None = None
 
 
 @dataclass(frozen=True)
@@ -249,8 +267,26 @@ class MailQueued:
     subject: str
 
 
-Record = (RunStarted | StatusChange | HandlingChange | RepairStarted | RepairFinished
-          | HandsOffEntered | MailQueued)
+@dataclass(frozen=True)
+class MailSent:
+    at: datetime
+    mail_id: str  # the record of its MailQueued
+    kind: MailKind
+    components: tuple[str, ...]
+    subject: str
+
+
+@dataclass(frozen=True)
+class MailNotSent:
+    """Email is off, so what would have gone out was only logged."""
+    at: datetime
+    kind: MailKind
+    components: tuple[str, ...]
+    subject: str
+
+
+Record = (RunStarted | RunStopped | RunGap | StatusChange | HandlingChange | RepairStarted
+          | RepairFinished | HandsOffEntered | MailQueued | MailSent | MailNotSent)
 
 
 # ---------------------------------------------------------------- what goes out: things to do
