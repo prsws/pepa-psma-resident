@@ -216,9 +216,20 @@ class _Pass:
                     silent.append(name)
         # Alerted, Hands-off and Waiting components are not in `silent`: they do not count.
         if len(silent) > 1:
-            self._alert(MailKind.SEVERAL, silent, "several components are silent at once")
-        elif silent:
+            self._several(silent)
+            return
+        self.state.several_since = None
+        if silent:
             self._repair(silent[0])
+
+    def _several(self, silent: list[str]):
+        """One email and no repairs. It is held a little, so that late ones join it (D4)."""
+        self.state.several_since = self.state.several_since or self.now
+        if (self._another_may_be_failing()
+                and self.now - self.state.several_since < self.cfg.wait_for_others):
+            return
+        self.state.several_since = None
+        self._alert(MailKind.SEVERAL, silent, "several components are silent at once")
 
     def _repair(self, name: str):
         c, cfg, now = self.state.components[name], self.cfg, self.now
@@ -236,7 +247,7 @@ class _Pass:
                 return
         if c.starting_up and now - c.starting_up_since < cfg.postgres_startup:
             return
-        if c.outage_repairs == 0 and self._another_may_be_failing(name):
+        if c.outage_repairs == 0 and self._another_may_be_failing():
             c.waiting_for_others = c.waiting_for_others or now
             if now - c.waiting_for_others < cfg.wait_for_others:
                 return
@@ -245,11 +256,11 @@ class _Pass:
         self.started.append(RepairStarted(now, name, used + 1))
         self.repairs.append(Repair(name))
 
-    def _another_may_be_failing(self, name: str) -> bool:
-        """Another component that would count, not silent yet, missed its latest question."""
+    def _another_may_be_failing(self) -> bool:
+        """A component that would count, and is not silent yet, missed its latest question."""
         return any(c.missed and c.status is not Status.SILENT
                    and c.handling in (Handling.NORMAL, Handling.REPAIRING)
-                   for other, c in self.state.components.items() if other != name)
+                   for c in self.state.components.values())
 
     def _alert(self, kind: MailKind, names: list[str], why: str):
         """Reasons 1 and 2, and the quieter rules for a component that keeps going silent."""

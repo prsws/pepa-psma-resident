@@ -1,0 +1,5 @@
+# Two stop together and a third two minutes later, too late to join their email
+10:30 PSMA starts
+10:42 ha03, ha03-matter and postgres stop answering
+10:44 peanut stops answering
+11:05 end

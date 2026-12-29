@@ -187,6 +187,7 @@ class State:
     grace_until: datetime
     components: dict[str, ComponentState]
     hands_offs: dict[str, HandsOff] = field(default_factory=dict)  # newest entry per scope
+    several_since: datetime | None = None    # several are silent and their email is being held
     alerts: list[Alert] = field(default_factory=list)
     problem_mail: dict[Problem, datetime] = field(default_factory=dict)
 

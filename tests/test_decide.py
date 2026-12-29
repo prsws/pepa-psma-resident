@@ -358,6 +358,117 @@ class WaitForOthers(Rules):  # D4 [R]
         self.assertEqual(self.after(w, Repair), [180])
 
 
+class LateOnesJoin(Rules):  # D4, decided by José at the phase 1 gate, 28 Dec 2026
+    def test_one_that_turns_silent_just_after_joins_the_email(self):
+        w = self.world()
+        w.stop("nut", "peanut")
+        w.run(secs(40))
+        w.stop("llmfm")                     # last answer at 30 s, silent at 210 s
+        w.run(mins(30))
+        self.assertEqual(self.after(w, Mail), [210])
+        self.assertEqual(w.seen(Mail)[0][1].components, ("llmfm", "nut", "peanut"))
+        self.assertEqual(self.after(w, Repair), [])
+        self.assertEqual(w.handling("llmfm"), A)
+
+    def test_nobody_missing_means_no_delay(self):
+        w = self.world()
+        w.stop("nut", "peanut")
+        w.run(mins(5))
+        self.assertEqual(self.after(w, Mail), [180])
+
+    def test_the_email_goes_when_the_missing_one_answers(self):
+        w = self.world()
+        w.stop("nut", "peanut")
+        w.run(secs(100))
+        w.stop("llmfm")
+        w.run(secs(100))
+        w.revive("llmfm")
+        w.run(mins(5))
+        self.assertEqual(self.after(w, Mail), [210])
+        self.assertEqual(w.seen(Mail)[0][1].components, ("nut", "peanut"))
+
+    def test_ninety_seconds_at_most_however_many_are_late(self):
+        w = self.world()
+        w.stop("nut", "peanut")
+        for name, wait in (("llmfm", 50), ("uptime-kuma", 60), ("postgres", 60)):
+            w.run(secs(wait))
+            w.stop(name)                    # silent at 210, 270 and 330 s
+        w.run(secs(110))
+        self.assertEqual(self.after(w, Mail), [270])
+        self.assertEqual(w.seen(Mail)[0][1].components, ("llmfm", "uptime-kuma", "nut", "peanut"))
+        self.assertEqual(self.after(w, Repair), [])
+
+    def test_no_new_repair_starts_during_the_hold(self):
+        w = self.world()
+        w.stop("nut")
+        w.run(secs(181))                    # attempt 1 at 180 s, attempt 2 would be at 270 s
+        w.stop("peanut")                    # silent at 360 s
+        w.run(secs(100))
+        w.stop("llmfm")                     # last answer at 270 s, silent at 450 s
+        w.run(mins(10))
+        self.assertEqual(self.after(w, Mail), [450])
+        self.assertTrue(all(t < 360 for t in self.after(w, Repair)))
+
+    def test_back_to_one_during_the_hold_is_one_silent_component(self):
+        w = self.world()
+        w.works["nut"] = secs(5)
+        w.stop("nut", "peanut")
+        w.run(secs(100))
+        w.stop("llmfm")
+        w.run(secs(85))                     # held since 180 s
+        w.revive("peanut", "llmfm")
+        w.run(mins(10))
+        self.assertEqual([a.component for _, a in w.seen(Repair)], ["nut"])
+        self.assertEqual(self.mails(w), [])
+
+    def test_each_event_gets_its_own_ninety_seconds(self):
+        w = self.world()
+        for _ in range(2):
+            w.t0 = w.now
+            w.stop("nut", "peanut")
+            w.run(secs(40))
+            w.stop("llmfm")
+            w.run(secs(320))                # back in step with the 30 s passes
+            self.assertEqual(self.after(w, Mail), [210])
+            w.revive("nut", "peanut", "llmfm")
+            w.run(mins(30))
+
+    def test_a_hold_that_came_to_nothing_does_not_shorten_the_next(self):
+        w = self.world()
+        w.stop("nut", "peanut")
+        w.run(secs(100))
+        w.stop("llmfm")
+        w.run(secs(80))                     # held since 180 s
+        w.revive("nut", "peanut", "llmfm")
+        w.run(mins(20))
+        w.t0 = w.now
+        w.stop("nut", "peanut")
+        w.run(secs(40))
+        w.stop("llmfm")
+        w.run(mins(5))
+        self.assertEqual(self.after(w, Mail), [210])
+
+    def test_a_second_event_right_after_the_email_gets_its_own_hold(self):
+        w = self.world()
+        w.stop("nut", "peanut")             # silent at 180 s, held until 270 s
+        w.run(secs(130))
+        w.stop("llmfm", "uptime-kuma")      # silent at 300 s
+        w.run(secs(60))
+        w.stop("postgres")                  # silent at 360 s
+        w.run(mins(5))
+        self.assertEqual(self.after(w, Mail), [270, 360])
+        self.assertEqual(self.after(w, Repair), [])
+
+    def test_a_hands_off_component_does_not_hold_it(self):
+        w = self.world()
+        w.hands_off("llmfm", lasts=mins(60))
+        w.stop("nut", "peanut")
+        w.run(secs(100))
+        w.stop("llmfm")
+        w.run(mins(5))
+        self.assertEqual(self.after(w, Mail), [180])
+
+
 class WhoCounts(Rules):  # §6 last line, §10.35, §10.36
     def test_alerted_does_not_count(self):
         w = self.alerted(self.world(), "peanut")

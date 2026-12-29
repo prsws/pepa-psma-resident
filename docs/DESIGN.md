@@ -86,7 +86,7 @@ rule review.
 | Pass, and question to every component | every 30 s | [R] |
 | Probe deadline | 8 s | [R] |
 | Silent after | 3 min without an answer (6 questions) | [R] |
-| Wait for others before a first repair | up to 90 s | [R] see section 4 |
+| Wait for others before a first repair, or before a "several at once" email | up to 90 s | [R] see section 4 |
 | Startup grace after a boot | 10 min | [D] |
 | Startup grace when only PSMA restarted | 3 min, the same as "silent after" | [R] |
 | Repair attempts | 5 | [D] |
@@ -115,10 +115,17 @@ missed its latest question, it waits until that one answers or turns silent, but
 Without this, a Docker failure would usually start with a pointless repair. Because 90 s is shorter
 than the 3 min it takes to turn silent, some staggered failures still start with one.
 
+**Late ones join the "several at once" email [R].** Decided by José at the phase 1 gate, 28 Dec 2026.
+When several are silent, PSMA looks at the others in the same way: if any has missed its latest
+question, the email waits until that one answers or turns silent, but 90 s at most. Whatever is
+silent by then is in the one email, and no new repair starts meanwhile. Without this, a component
+that turned silent 30 s after the email counted as alone, and got five pointless repairs and an
+email of its own. One that turns silent after the 90 s still does.
+
 **Who counts toward "several" [D].** Silent, not Alerted, not under a hands-off, not Waiting.
 
-**Second component goes silent mid-repair [D].** Both become Alerted, with one email. A restart
-command already running is left to finish; no new one starts.
+**Second component goes silent mid-repair [D].** Both become Alerted, with one email, after the
+same wait for late ones. A restart command already running is left to finish; no new one starts.
 
 **After a hands-off ends [R].** All five attempts are restored, including for a component that was
 Alerted before it. Otherwise "repaired like any other" could not happen.

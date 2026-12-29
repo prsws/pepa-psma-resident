@@ -77,29 +77,16 @@ Script: [03-docker-dies.txt](03-docker-dies.txt)
   10:45:00  status   ha03: Answering -> Silent (last answered 28 Dec 10:42; ha03: no answer within 8 s; ha03-matter: no answer within 8 s)
   10:45:00  status   postgres: Answering -> Silent (last answered 28 Dec 10:42; postgres: no answer within 8 s)
   10:45:00  status   uptime-kuma: Answering -> Silent (last answered 28 Dec 10:42; uptime-kuma: no answer within 8 s)
-  10:45:00  handling ha03, postgres, uptime-kuma: Normal -> Alerted (several components are silent at once)
-  10:45:00  EMAIL    [PSMA] 3 components silent at once: ha03, postgres, uptime-kuma  <reason 2: several at once>
+  10:45:00  handling ha03, postgres, uptime-kuma: Normal -> Repairing (it is silent)
+  10:45:30  status   peanut: Answering -> Silent (last answered 28 Dec 10:42; peanut: no answer within 8 s)
+  10:45:30  handling ha03, postgres, uptime-kuma: Repairing -> Alerted (several components are silent at once)
+  10:45:30  handling peanut: Normal -> Alerted (several components are silent at once)
+  10:45:30  EMAIL    [PSMA] 4 components silent at once: ha03, postgres, uptime-kuma, peanut  <reason 2: several at once>
                         | ha03 last answered 28 Dec 10:42. ha03-matter answered until 10:42.
                         | postgres last answered 28 Dec 10:42.
                         | uptime-kuma last answered 28 Dec 10:42.
-                        | PSMA does not repair several at once. It keeps checking them.
-  10:45:30  status   peanut: Answering -> Silent (last answered 28 Dec 10:42; peanut: no answer within 8 s)
-  10:45:30  handling peanut: Normal -> Repairing (it is silent)
-  10:45:30  repair   peanut: attempt 1 starts
-  10:46:00  repair   peanut: attempt 1 finished, exit 0
-  10:47:00  repair   peanut: attempt 2 starts
-  10:47:30  repair   peanut: attempt 2 finished, exit 0
-  10:49:00  repair   peanut: attempt 3 starts
-  10:49:30  repair   peanut: attempt 3 finished, exit 0
-  10:51:00  repair   peanut: attempt 4 starts
-  10:51:30  repair   peanut: attempt 4 finished, exit 0
-  10:54:00  repair   peanut: attempt 5 starts
-  10:54:30  repair   peanut: attempt 5 finished, exit 0
-  10:55:30  handling peanut: Repairing -> Alerted (the repair limit is reached)
-  10:55:30  EMAIL    [PSMA] peanut silent since 10:42, 5 repairs tried  <reason 1: repair limit>
                         | peanut last answered 28 Dec 10:42.
-                        | Repairs: 10:45, 10:47, 10:49, 10:51, 10:54. None brought it back.
-                        | PSMA has stopped repairing it and keeps checking.
+                        | PSMA does not repair several at once. It keeps checking them.
 > 11:20:00  event    ha03, ha03-matter, postgres and uptime-kuma answer again
   11:20:30  status   ha03, postgres, uptime-kuma: Silent -> Answering (answered)
   11:20:30  handling ha03, postgres, uptime-kuma: Alerted -> Normal (it answers)
@@ -113,7 +100,7 @@ Script: [03-docker-dies.txt](03-docker-dies.txt)
   11:24:30  handling peanut: Alerted -> Normal (it answers)
   11:24:30  EMAIL    [PSMA] peanut is back  <it's back>
                         | peanut has answered since 28 Dec 11:24. It had been silent since 28 Dec 10:42.
-  11:45:00  end      4 emails, 5 repairs; everything Answering/Normal
+  11:45:00  end      3 emails, 0 repairs; everything Answering/Normal
 ```
 
 ## 04. A second component goes silent while the first is being repaired
@@ -501,4 +488,42 @@ Script: [14-frozen-container.txt](14-frozen-container.txt)
                         | Repairs: 10:45, 10:49, 10:53, 10:57, 11:02. None brought it back.
                         | PSMA has stopped repairing it and keeps checking.
   11:15:00  end      1 email, 5 repairs; ha03 Silent/Alerted
+```
+
+## 15. Two stop together and a third two minutes later, too late to join their email
+
+Script: [15-too-late-to-join.txt](15-too-late-to-join.txt)
+
+```txt
+-- 28 Dec --
+  10:30:00  psma     starts, mm2010 was already up
+  10:30:00  status   all seven: Waiting -> Answering (answered)
+> 10:42:00  event    ha03, ha03-matter and postgres stop answering
+> 10:44:00  event    peanut stops answering
+  10:45:00  status   ha03: Answering -> Silent (last answered 28 Dec 10:42; ha03: no answer within 8 s; ha03-matter: no answer within 8 s)
+  10:45:00  status   postgres: Answering -> Silent (last answered 28 Dec 10:42; postgres: no answer within 8 s)
+  10:45:00  handling ha03, postgres: Normal -> Repairing (it is silent)
+  10:46:30  handling ha03, postgres: Repairing -> Alerted (several components are silent at once)
+  10:46:30  EMAIL    [PSMA] 2 components silent at once: ha03, postgres  <reason 2: several at once>
+                        | ha03 last answered 28 Dec 10:42. ha03-matter answered until 10:42.
+                        | postgres last answered 28 Dec 10:42.
+                        | PSMA does not repair several at once. It keeps checking them.
+  10:47:00  status   peanut: Answering -> Silent (last answered 28 Dec 10:44; peanut: no answer within 8 s)
+  10:47:00  handling peanut: Normal -> Repairing (it is silent)
+  10:47:00  repair   peanut: attempt 1 starts
+  10:47:30  repair   peanut: attempt 1 finished, exit 0
+  10:48:30  repair   peanut: attempt 2 starts
+  10:49:00  repair   peanut: attempt 2 finished, exit 0
+  10:50:30  repair   peanut: attempt 3 starts
+  10:51:00  repair   peanut: attempt 3 finished, exit 0
+  10:52:30  repair   peanut: attempt 4 starts
+  10:53:00  repair   peanut: attempt 4 finished, exit 0
+  10:55:30  repair   peanut: attempt 5 starts
+  10:56:00  repair   peanut: attempt 5 finished, exit 0
+  10:57:00  handling peanut: Repairing -> Alerted (the repair limit is reached)
+  10:57:00  EMAIL    [PSMA] peanut silent since 10:44, 5 repairs tried  <reason 1: repair limit>
+                        | peanut last answered 28 Dec 10:44.
+                        | Repairs: 10:47, 10:48, 10:50, 10:52, 10:55. None brought it back.
+                        | PSMA has stopped repairing it and keeps checking.
+  11:05:00  end      2 emails, 5 repairs; ha03 Silent/Alerted; postgres Silent/Alerted; peanut Silent/Alerted
 ```
