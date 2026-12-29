@@ -1,7 +1,8 @@
 # PSMA resident half: technical design
 
 Status: rules reviewed with José on 28 Dec 2026. Phase 1 of [PLAN.md](PLAN.md), the rules with no I/O,
-is built, and José approved its timelines the same day. Nothing runs on mm2010.
+is built, and José approved its timelines the same day. Phase 2, the edges, was built on
+29 Dec 2026 and waits for its gate; section 12 lists what building it added. Nothing runs on mm2010.
 
 This turns the Notion page "PSMA — the resident half: design description (final draft)"
 into something that can be coded. That page and §10.28 to §10.42 of "Self-Monitor Design
@@ -299,3 +300,70 @@ final draft was corrected to match.
 | §10.36: "it's back" is sent when the component answers | Still so the first time. If it is alerted again within 10 min: one "silent again" email, and the next "it's back" waits for 10 healthy minutes |
 | §10.34: several at once get one email | The email waits up to 90 s so that late components can join it |
 | §10.35: a hands-off lasts until its end time | A newer entry can end it early or extend it |
+
+## 12. Added while building phase 2
+
+Implementation choices, made on 29 Dec 2026 where the design left something open. José can overrule
+any of them.
+
+**The loop**
+
+- Each pass asks, decides, saves `state.json`, then acts. Probes, repairs, email and records each
+  have their own thread and time limit; only the loop changes the state. When a thread finishes
+  something, the loop wakes up and saves that at once, without waiting for the next pass.
+- "After a boot" means that the machine has been up for less than the startup grace (10 min).
+- A gap is recorded when more than three passes were missed. The record says whether there was a
+  clean stop and whether the machine restarted.
+- The heartbeat is started only by the loop, at the end of a finished pass, and gets 5 s. That one
+  request runs beside the loop, because looking up a name has no time limit of its own.
+
+**A crash between saving and acting**
+
+- *Repair.* The helper leaves a mark in `/run/psma-repair/` when a command starts and when it ends.
+  After a crash the loop reads it. The command ended: its result counts. Still running: the attempt
+  counts, as in section 4. No mark: the command never ran, so the attempt is given back and the rules
+  decide again. It is not simply sent again, because a hands-off may have been entered since.
+- *Email.* It stays in `state.json` until the mail server has taken it. A crash in the instant between
+  the server's "taken" and the save sends it twice, with the same Message-ID. SMTP offers no way to
+  close that; the other order could lose an alert.
+- *Records.* They stay in `state.json` until they are in Postgres or in `records.jsonl`.
+
+**Questions**
+
+- The Postgres probe also counts "in recovery mode" and "not yet accepting connections" as starting
+  up. "Too many clients" and "shutting down" are silence.
+- A rejected login includes a missing role or database, and a missing access rule.
+- The UPS logger's heartbeat: the time written in the file, or the file's own time if it is empty.
+  Phase 3 decides which of the two it is.
+- No redirects are followed and no proxy is used, so the reply is the component's own.
+
+**Email**
+
+- Off until `mail.to` is set. Then the log shows what would have gone out, and the record says
+  "email is off". PSMA refuses to send without TLS or to a server whose certificate it cannot check.
+- After a failure it waits 60, 120, 240 s, then 5 min between tries. After a rejected password it waits
+  5 min from the start, so that the mail server does not ban this machine.
+- An email that the server keeps refusing holds back the ones after it. `psma status` shows how many
+  wait.
+
+**Records and disk**
+
+- A disk error that is neither "full" nor "read-only" (no permission, a failing disk) is reported as
+  "read-only". The log has the exact error.
+- A line of `records.jsonl` cut by a power failure is moved to `records-rejected.jsonl`. Its record is
+  normally still in `state.json`, so it is not lost.
+- An unreadable `state.json` is kept under another name and PSMA starts without it. Hands-offs come
+  back from their own files. Handling, attempts and unsent email do not.
+
+**Files and rights**
+
+- Passwords, the database login and the heartbeat address are in `resident.env`. `resident.toml` and
+  `state.json` hold no secret and can be read by any local user, so `psma` works without root.
+- Hands-off entries are in `/var/lib/psma-hands-off`, outside PSMA's own folder, so that the loop
+  cannot write there.
+- `psma-resident.service` does not pull in `psma-repair.socket`. If it did, restarting the loop would
+  switch repairs back on after a person had stopped the socket.
+
+**Not built: a switch for repairs.** What PSMA should do with a silent component while repairs are off
+is question Q5 in PLAN.md. Until it is answered, a stopped `psma-repair.socket` makes every attempt
+end without a result; the attempts are counted and the email says that repairs were tried.

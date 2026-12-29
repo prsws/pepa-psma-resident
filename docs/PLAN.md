@@ -1,6 +1,7 @@
 # PSMA resident half: implementation plan
 
-Status: phase 1 done, its gate passed on 28 Dec 2026. Phase 2 has not started.
+Status: phase 1 done, its gate passed on 28 Dec 2026. Phase 2 built on 29 Dec 2026, waiting for its
+gate.
 Read [DESIGN.md](DESIGN.md) first.
 
 The order is chosen so that PSMA can watch before it can email, and email before it can restart
@@ -45,6 +46,17 @@ Failure tests that matter most:
 
 **Gate:** full test run is green, including on Python 3.13.
 
+**Built 29 Dec 2026, not yet approved.** 211 tests on Python 3.11, 3.13 and 3.15. The units, the helper
+and the loop were also tried under a real systemd in a throwaway Debian 13 container, with the Python
+and `psycopg2` versions of mm2010. Choices the design did not settle are in DESIGN.md, section 12.
+
+| Failure test | Where |
+| --- | --- |
+| Killed between saving and acting | `tests/test_failures.py`, `KilledBetweenSavingAndActing`: SIGKILL at eight points |
+| Postgres stopped, frozen, refusing | `PostgresInTrouble`: time between passes, and work in each pass |
+| A write cut in half | `WriteCutInHalf`, and `CutInHalf` in `tests/test_edges.py` at every byte of the records file |
+| Anything but a listed name | `HelperRefuses`: 25 requests, and no command run |
+
 ## Phase 3: the UPS logger's heartbeat
 
 A small change in `prsws/pepa-psma-ups-logger`, as its own pull request. The logger touches
@@ -54,6 +66,11 @@ Today its `state.json` moves only when a UPS is read, so it has been still since
 **Gate:** deployed on mm2010, and the file keeps moving with no UPS connected.
 
 ## Phase 4: watch only, on mm2010
+
+First answer Q5 and build the switch for repairs; phase 2 left it out for that reason. Check the names
+in the repair helper's list against mm2010. Write the install steps: user, operators group,
+`/var/lib/psma-hands-off` (writable by root and that group), and a `psma` command that runs
+`python3 -m psma_resident.cli`.
 
 Install the loop with repairs and email off. It checks, records, and sends its heartbeat. What it
 would have repaired or emailed is written to its log.
@@ -118,7 +135,8 @@ sql/             schema.sql
 systemd/         psma-resident.service  psma-repair.socket  psma-repair@.service
 examples/        resident.toml.example  resident.env.example
 tests/           test_decide.py  test_config.py  test_scenarios.py  test_edges.py
-                 world.py  simulator.py  scenarios/
+                 test_postgres.py  test_failures.py
+                 world.py  simulator.py  scenarios/  stand_ins.py  killable_loop.py
 docs/            DESIGN.md  PLAN.md
 ```
 
