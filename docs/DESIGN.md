@@ -1,0 +1,281 @@
+# PSMA resident half: technical design
+
+Status: rules reviewed with José on 28 Dec 2026. Nothing is built.
+
+This turns the Notion page "PSMA — the resident half: design description (final draft)"
+into something that can be coded. That page and §10.28 to §10.40 of "Self-Monitor Design
+Exploration" stay the authority. If this file disagrees with them, they win.
+
+Markers: **[D]** comes from the Notion design or from José's answers on 28 Dec 2026. **[R]** was
+proposed here and decided by José in the rule review of 28 Dec 2026. Anything unmarked is an
+implementation choice made here, and José can overrule it.
+
+## 1. Shape
+
+One Python process runs on mm2010 as a systemd service, outside Docker **[R]**. Five of the
+eight things it may restart are containers, so it must not depend on Docker to run.
+
+```
+              /etc/psma-resident/resident.toml  (written by a person)
+                          |
+ seven components --> [ probes ] --> [ decide ] --> status, handling, actions
+                                        |  ^
+                        hands-offs, ----+  |
+                        repair counts      +-- state.json (local copy, every change)
+                                        |
+        +---------------+---------------+----------------+
+        v               v               v                v
+   [ records ]      [ repair ]       [ mail ]       [ heartbeat ]
+   Postgres, or     root helper,     outbox,        cloud Uptime Kuma,
+   JSONL if it      fixed list       own mailbox    outside mm2010
+   fails
+```
+
+`decide` is a pure function: (state, probe results, hands-offs, clock) in, (new state, list of
+actions) out. It does no I/O. Every rule in sections 4 to 7 of the design lives there, so every
+rule can be tested with a fake clock and no servers.
+
+| Choice | Value | Why |
+| --- | --- | --- |
+| Language | Python 3.13, standard library plus `psycopg2` | Already on mm2010, same as the UPS logger. No build step and no CPU-specific wheels, which the Core 2 Duo needs |
+| Settings | TOML, read with `tomllib` | A person writes it; the numbers stay adjustable **[D]** |
+| Linux user | `psma-resident`, its own, no login | The UPS logger's user must not gain the right to restart things |
+| Database | existing database `psma`, new schema `resident`, new role that can only insert and read | Same append-only rule as `ups` |
+
+## 2. The question put to each component
+
+Checked live on 28 Dec 2026, except the UPS logger's heartbeat, which does not exist yet.
+
+| Component | Question | Counts as an answer | What it must not depend on |
+| --- | --- | --- | --- |
+| ha03 | `GET /manifest.json` on ha03 | 200 | Postgres, NUT, any token |
+| ha03-matter | `GET /health` on port 5580 | 200 with a `version` | The Matter strip being reachable |
+| llmfm | `GET /status.json` | 200; `probed_at` is the time of the answer | The hosts it watches |
+| Postgres | new connection, then `SELECT 1` | the row comes back | – |
+| Uptime Kuma | `GET /api/entry-page` | 200 with JSON | Its monitors, its notifications |
+| NUT | `VER` on port 3493 | a version line | Any UPS or driver |
+| PeaNUT | `GET /api/ping` | `"pong"` | NUT |
+| UPS logger | read its heartbeat file | the time in it is the time of the answer | NUT, any UPS |
+
+- **ha03 and ha03-matter are one component [D].** It answers only when both answer. The record
+  says which of the two did not.
+- **llmfm's timestamp matters.** Its web server answers from a cache, so a dead refresh thread
+  would still return 200. It refreshes every 10 s.
+- **A reported time counts from that time [R].** For llmfm and the UPS logger, silence is measured
+  from the time they report, not from when PSMA read it. All seven components therefore go silent
+  after the same 3 min without real activity.
+- **NUT is asked `VER`, not for a UPS.** The CyberPower entry fails on purpose and answers
+  `ERR DRIVER-NOT-CONNECTED`; `VER` ignores that, so PSMA has no reason to touch it **[D]**.
+- **No Home Assistant token.** PSMA cannot switch an outlet because it holds nothing that could.
+- **The logger's heartbeat file lives in `/run/psma-ups-logger/`**, readable by all and cleared by a
+  reboot **[R]**. Reading it from the logger's own folder would need the group that can also read
+  the logger's database password. PSMA's settings get their own folder for the same reason.
+- **A login rejected by Postgres** is a reply, so the status stays Answering and José gets a
+  reason 4 email (section 7) **[R]**. Restarting Postgres would not fix a wrong password.
+
+Probes run in parallel, each with a hard deadline, at most one outstanding per component. A
+probe that hangs is a missed answer and never delays the loop.
+
+## 3. Timing
+
+All are settings. Values marked [D] are the starting values of §10.30; [R] were decided in the
+rule review.
+
+| Setting | Value | Source |
+| --- | --- | --- |
+| Pass, and question to every component | every 30 s | [R] |
+| Probe deadline | 8 s | [R] |
+| Silent after | 3 min without an answer (6 questions) | [R] |
+| Wait for others before a first repair | up to 90 s | [R] see section 4 |
+| Startup grace after a boot | 10 min | [D] |
+| Startup grace when only PSMA restarted | 3 min, the same as "silent after" | [R] |
+| Repair attempts | 5 | [D] |
+| Wait between attempts | 10, 20, 40, 80 s, ceiling 5 min | [D] |
+| Settling time after an attempt | 120 s for ha03 and Postgres, 60 s for the rest | [R] see below |
+| Healthy time that restores the attempts | 10 min | [D] |
+| Repairs in 24 h that trigger reason 3 | 5 | [D] |
+| Reminder | every 24 h | [D] |
+| Heartbeat | every 60 s; alarm after 3 missed | [D] |
+| systemd restarts a hung loop | after 2 min without a report | [R] |
+
+**Settling time is needed for the back-off to work.** ha03 took 21 s from stop to started on
+27 Dec 2026. With only the 10 s wait, PSMA would restart it while it was still starting, five
+times in a row, and then report a failure it had caused. The wait therefore starts after the
+settling time ends.
+
+**Time to an alert** for a component that never comes back is about 16 to 18 minutes for ha03
+and Postgres, and about 11 for the others. The wait for others can add up to 90 s, and a Postgres
+that is replaying its log up to 10 min.
+
+## 4. Rules, where the design needed one more detail
+
+**Several at once [D], with staggered failures [R].** Components that die together do not cross
+3 min at the same instant. Before the first repair attempt, PSMA looks at the others: if any has
+missed its latest question, it waits until that one answers or turns silent, but 90 s at most.
+Without this, a Docker failure would usually start with a pointless repair. Because 90 s is shorter
+than the 3 min it takes to turn silent, some staggered failures still start with one.
+
+**Who counts toward "several" [D].** Silent, not Alerted, not under a hands-off, not Waiting.
+
+**Second component goes silent mid-repair [D].** Both become Alerted, with one email. A restart
+command already running is left to finish; no new one starts.
+
+**After a hands-off ends [R].** All five attempts are restored, including for a component that was
+Alerted before it. Otherwise "repaired like any other" could not happen.
+
+**Ending or extending a hands-off early [R].** A new entry, with its own end time,
+replaces the old one. Nothing is edited. The design only lists "its end time arrives"; a person
+who finishes early needs this.
+
+**PSMA itself restarts [R].** Handling, attempts, hands-offs and unsent mail come back from the
+local copy, so an Alerted component does not cause a second email. Status starts at Waiting.
+
+**What reason 3 counts [R].** Outages that PSMA fixed. One outage counts once, however many
+attempts it took, and only when the component answers again. An outage that was never fixed is
+reason 1, so one outage cannot send two emails. The email is sent at most once per component per
+24 h, and repairs continue **[D]**.
+
+**Postgres still starting up [R].** After a crash Postgres refuses connections with "starting
+up" while it replays its log. Status is still silent, but PSMA holds the repair for up to
+10 minutes, because a restart would begin the replay again.
+
+**Going silent again after an alert [R].** The first "it's back" is sent at once. If the component
+is alerted again within 10 min of that, José gets one "silent again" email, and the next "it's
+back" waits until it has been healthy for 10 min. Changes in between are recorded, not emailed.
+Daily reminders continue. Without this, a component going up and down would send two emails each
+time.
+
+**Grouping mail [R].** One reminder per alert, listing what is still silent. Components that come
+back in the same pass share one "it's back" email.
+
+## 5. Repair
+
+The loop runs without root and without Docker access, because membership of the `docker` group
+amounts to root. A separate helper does the restart:
+
+- `psma-repair.socket`, a local socket only `psma-resident` can open, starts
+  `psma-repair@.service` as root for one request.
+- A request is a component name and nothing else. The helper holds a fixed list in a root-owned
+  file and runs only those commands.
+- The reply is exit code, duration and the last lines of output, which go in the repair record.
+- `systemctl stop psma-repair.socket` turns off all repairs at once while watching continues.
+
+polkit is not installed on mm2010, and sudo would mean giving up `NoNewPrivileges`; the socket
+avoids both.
+
+| Component | Command |
+| --- | --- |
+| ha03 | `docker restart -t 60 ha03`, then `docker restart -t 30 ha03-matter` |
+| Postgres | `docker restart -t 60 psma-pg` |
+| Uptime Kuma, PeaNUT | `docker restart -t 30 …` |
+| NUT | `systemctl restart nut-server` only, never `nut.target` or the driver |
+| llmfm, UPS logger | `systemctl restart …` |
+
+ha03 always takes ha03-matter with it: ha03-matter shares ha03's network and is cut off when
+ha03 restarts alone (seen 27 Dec 2026). For systemd units the helper clears a failed state first.
+
+## 6. Records and the local copy
+
+Append-only tables in schema `resident`, each row with a random `rec_id`:
+
+| Table | One row per |
+| --- | --- |
+| `run` | start, clean stop, or gap in PSMA's own running |
+| `status_change` | status change, with the fact behind it |
+| `handling_change` | handling change, with its reason |
+| `repair` | attempt started, attempt finished. Separate from hands-offs **[D]** |
+| `hands_off` | entry: scope, reason, who, start, end, which entry it replaces |
+| `alert` | email queued, email sent |
+
+Single answers are not stored, only changes, so the tables stay small.
+
+**Writing [D].** Records go to Postgres. If a write fails or takes over 10 s, that record and
+the ones after it go to `records.jsonl`. When Postgres is back they are inserted in order,
+`rec_id` removes duplicates, and the file is emptied after the commit.
+
+**A record Postgres refuses for another reason [R]** (bad value, missing table) moves to
+`records-rejected.jsonl` with the error, so it cannot block the queue. `psma status`
+shows how many were set aside. The UPS logger lists this as a known limit.
+
+**Local copy [D].** `state.json` is replaced atomically on every change, before any action is
+taken. It holds status, handling, attempts, hands-offs, unsent mail, and records Postgres has
+not yet confirmed **[R]**. That last part covers a power cut in the seconds before a write is
+confirmed. It is bounded and clears itself, so it is not the endless bucket §10.39 rejects.
+
+A full or read-only disk must not stop the loop: it carries on in memory and sends a reason 4
+email **[R]**.
+
+## 7. Alerts
+
+- Sent by SMTP submission with TLS from a new mailbox used only by PSMA **[D]**.
+- Facts only: component, silent since, attempts, what was tried. No personal data.
+- Unsent mail waits in the local copy and goes out in order, carrying its original time **[D]**.
+- Reasons: (1) repair limit, (2) several at once, (3) too many repairs in a day, (4) PSMA cannot
+  save its records or state properly **[R]**: disk full, disk read-only, or its database login
+  rejected. Reason 4 is sent at most once per problem per 24 h. Postgres being down is not
+  reason 4; the JSONL file covers it.
+- Follow-ups: daily reminder, "it's back", "silent again".
+
+Example:
+
+```
+Subject: [PSMA] ha03 silent since 10:42, 5 repairs tried
+ha03 last answered 28 Dec 10:42. ha03-matter answered until 10:43.
+Repairs: 10:45, 10:47, 10:49, 10:52, 10:56. None brought it back.
+PSMA has stopped repairing it and keeps checking.
+```
+
+## 8. Hands-off
+
+A command on mm2010 **[D]**. It needs no Postgres, no ha03 and no running loop:
+
+```
+psma hands-off ha03 --for 2h --reason "matter update"
+psma hands-off all --until "2026-12-30 18:00" --reason "moving the rack"
+psma hands-off --list
+psma hands-off ha03 --end-now --reason "finished early"
+psma status
+```
+
+It refuses an entry without a reason or an end, or with an end in the past. The entry is a file
+in a local folder that only root and a small operators group can write (not the group that may
+request repairs); the loop picks it up on its next pass and the command prints when it has. If
+the loop is down, it says so, and the entry applies as soon as the loop starts.
+
+## 9. Proving it is alive
+
+- The heartbeat is sent by the loop itself, at the end of a finished pass, never by a separate
+  thread. A stuck loop therefore stops sending.
+- It goes to a push monitor on the cloud Uptime Kuma: 60 s interval, alarm after 3 missed.
+- A failed heartbeat never delays the next pass.
+- systemd restarts the loop if it exits, or stops reporting for 2 minutes **[R]**. A simple hang
+  should then be fixed before the outside watcher alarms at about 3 minutes. It does not replace
+  the watcher.
+
+**One gap today, blocking.** The cloud Kuma has no notification channel, so it would see silence
+and tell nobody. José chose his own mail server for it **[R]**. The cost is in section 10.
+
+The heartbeat also stops when the house loses internet. The watcher cannot tell that apart from
+a dead loop, and its message should say so.
+
+## 10. Known limits, accepted
+
+- Two unrelated failures at the same moment get an email and no repair (§10.34).
+- PSMA restarts something José stopped on purpose if there is no hands-off (§10.35).
+- PSMA repairs itself on the machine that may be failing (§10.31).
+- Postgres frozen but still accepting connections also stalls the UPS logger, so two components
+  go silent: one email, no repair.
+- The cloud Kuma's alarm and PSMA's email both use José's mail server. If that server is down,
+  neither can reach him (rule review, 28 Dec 2026).
+- systemd and Docker restart crashed components on their own, usually before 3 min. PSMA does not
+  see those restarts, so a component that crashes and recovers quickly is not counted.
+
+## 11. Changes to the Notion design from the rule review
+
+José agreed both on 28 Dec 2026. They are entered as §10.40 of "Self-Monitor Design Exploration".
+The final draft was corrected to match the same day.
+
+| Earlier entry | Change |
+| --- | --- |
+| §10.37: three reasons for an alert, "complete list" | A fourth: PSMA cannot save its records or state properly |
+| §10.36: "it's back" is sent when the component answers | Still so the first time. If it is alerted again within 10 min: one "silent again" email, and the next "it's back" waits for 10 healthy minutes |
