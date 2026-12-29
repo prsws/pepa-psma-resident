@@ -1,14 +1,15 @@
 # PSMA resident half: technical design
 
-Status: rules reviewed with José on 28 Dec 2026. Nothing is built.
+Status: rules reviewed with José on 28 Dec 2026. Phase 1 of [PLAN.md](PLAN.md), the rules with no I/O,
+is built, and José approved its timelines the same day. Nothing runs on mm2010.
 
 This turns the Notion page "PSMA — the resident half: design description (final draft)"
-into something that can be coded. That page and §10.28 to §10.40 of "Self-Monitor Design
+into something that can be coded. That page and §10.28 to §10.42 of "Self-Monitor Design
 Exploration" stay the authority. If this file disagrees with them, they win.
 
 Markers: **[D]** comes from the Notion design or from José's answers on 28 Dec 2026. **[R]** was
-proposed here and decided by José in the rule review of 28 Dec 2026. Anything unmarked is an
-implementation choice made here, and José can overrule it.
+proposed here and decided by José, in the rule review or at the phase 1 gate, both on 28 Dec 2026.
+Anything unmarked is an implementation choice made here, and José can overrule it.
 
 ## 1. Shape
 
@@ -78,8 +79,8 @@ probe that hangs is a missed answer and never delays the loop.
 
 ## 3. Timing
 
-All are settings. Values marked [D] are the starting values of §10.30; [R] were decided in the
-rule review.
+All are settings. Values marked [D] are the starting values of §10.30; [R] were decided by José.
+A dash marks an implementation choice.
 
 | Setting | Value | Source |
 | --- | --- | --- |
@@ -92,6 +93,7 @@ rule review.
 | Repair attempts | 5 | [D] |
 | Wait between attempts | 10, 20, 40, 80 s, ceiling 5 min | [D] |
 | Settling time after an attempt | 120 s for ha03 and Postgres, 60 s for the rest | [R] see below |
+| A restart command with no result counts as finished | after 5 min | – so it cannot block the next attempt |
 | Healthy time that restores the attempts | 10 min | [D] |
 | Repairs in 24 h that trigger reason 3 | 5 | [D] |
 | Reminder | every 24 h | [D] |
@@ -103,9 +105,12 @@ rule review.
 times in a row, and then report a failure it had caused. The wait therefore starts after the
 settling time ends.
 
-**Time to an alert** for a component that never comes back is about 16 to 18 minutes for ha03
-and Postgres, and about 11 for the others. The wait for others can add up to 90 s, and a Postgres
-that is replaying its log up to 10 min.
+**Time to an alert** for a component that never comes back is about 17 minutes for ha03 and
+Postgres, and about 12 for the others, when restart commands return at once. Every second a command
+takes is added five times. A frozen container makes Docker wait out its time limit on each attempt:
+about 24 minutes for ha03 (60 s + 30 s), 22 for Postgres, and 14 for Uptime Kuma and PeaNUT. These come
+from the simulator; phase 4 measures the real ones. The wait for others can add up to 90 s, and a
+Postgres that is replaying its log up to 10 min.
 
 ## 4. Rules, where the design needed one more detail
 
@@ -115,12 +120,13 @@ missed its latest question, it waits until that one answers or turns silent, but
 Without this, a Docker failure would usually start with a pointless repair. Because 90 s is shorter
 than the 3 min it takes to turn silent, some staggered failures still start with one.
 
-**Late ones join the "several at once" email [R].** Decided by José at the phase 1 gate, 28 Dec 2026.
+**Late ones join the "several at once" email [R]** (§10.41). Decided at the phase 1 gate.
 When several are silent, PSMA looks at the others in the same way: if any has missed its latest
 question, the email waits until that one answers or turns silent, but 90 s at most. Whatever is
 silent by then is in the one email, and no new repair starts meanwhile. Without this, a component
 that turned silent 30 s after the email counted as alone, and got five pointless repairs and an
-email of its own. One that turns silent after the 90 s still does.
+email of its own. One that turns silent after the 90 s still does. During the wait the handling reads
+Repairing although no repair starts, because Alerted means the email has gone out.
 
 **Who counts toward "several" [D].** Silent, not Alerted, not under a hands-off, not Waiting.
 
@@ -130,9 +136,13 @@ same wait for late ones. A restart command already running is left to finish; no
 **After a hands-off ends [R].** All five attempts are restored, including for a component that was
 Alerted before it. Otherwise "repaired like any other" could not happen.
 
-**Ending or extending a hands-off early [R].** A new entry, with its own end time,
-replaces the old one. Nothing is edited. The design only lists "its end time arrives"; a person
-who finishes early needs this.
+**Ending or extending a hands-off early [R]** (§10.42). A new entry, with its own reason and end time,
+replaces the old one for the same scope. Nothing is edited. Ending the one on a component leaves
+one on all of PSMA in force.
+
+**A hands-off and reason 4.** "No emails for what it covers" is read literally: one on all of PSMA also
+holds back reason 4 emails, and one on Postgres holds back the email about a rejected login. A
+problem that is still there when the hands-off ends is emailed then.
 
 **PSMA itself restarts [R].** Handling, attempts, hands-offs and unsent mail come back from the
 local copy, so an Alerted component does not cause a second email. Status starts at Waiting.
@@ -277,12 +287,15 @@ a dead loop, and its message should say so.
 - systemd and Docker restart crashed components on their own, usually before 3 min. PSMA does not
   see those restarts, so a component that crashes and recovers quickly is not counted.
 
-## 11. Changes to the Notion design from the rule review
+## 11. Changes to the Notion design
 
-José agreed both on 28 Dec 2026. They are entered as §10.40 of "Self-Monitor Design Exploration".
-The final draft was corrected to match the same day.
+José decided all of them on 28 Dec 2026: the first two and the last in the rule review, the third at
+the phase 1 gate. They are entered as §10.40 to §10.42 of "Self-Monitor Design Exploration", and the
+final draft was corrected to match.
 
 | Earlier entry | Change |
 | --- | --- |
 | §10.37: three reasons for an alert, "complete list" | A fourth: PSMA cannot save its records or state properly |
 | §10.36: "it's back" is sent when the component answers | Still so the first time. If it is alerted again within 10 min: one "silent again" email, and the next "it's back" waits for 10 healthy minutes |
+| §10.34: several at once get one email | The email waits up to 90 s so that late components can join it |
+| §10.35: a hands-off lasts until its end time | A newer entry can end it early or extend it |
