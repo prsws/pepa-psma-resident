@@ -1,0 +1,6 @@
+# One component never comes back; a person fixes it the next afternoon
+10:30 PSMA starts
+10:42 ha03 stops answering
+10:43 ha03-matter stops answering
+29 Dec 14:05 ha03 and ha03-matter answer again
+29 Dec 14:30 end

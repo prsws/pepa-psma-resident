@@ -1,0 +1,8 @@
+# Docker dies: five containers stop within half a minute
+10:30 PSMA starts
+10:42 ha03, ha03-matter and postgres stop answering
+10:42:20 uptime-kuma stops answering
+10:42:40 peanut stops answering
+11:20 ha03, ha03-matter, postgres and uptime-kuma answer again
+11:24 peanut answers again
+11:45 end

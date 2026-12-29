@@ -1,0 +1,6 @@
+# A second component goes silent while the first is being repaired
+10:30 PSMA starts
+10:42 nut stops answering
+10:46 llmfm keeps replying but its time stops
+11:10 nut and llmfm answer again
+11:30 end

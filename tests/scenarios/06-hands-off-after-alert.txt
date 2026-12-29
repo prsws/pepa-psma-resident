@@ -1,0 +1,5 @@
+# José answers an alert with a hands-off, and it runs out before the fix
+10:30 PSMA starts
+10:42 peanut stops answering
+11:10 hands-off on peanut for 1h: looking at it
+12:20 end

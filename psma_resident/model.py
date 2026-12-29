@@ -156,6 +156,7 @@ class ComponentState:
     handling: Handling = Handling.NORMAL
     part_answered: dict[str, datetime] = field(default_factory=dict)  # last answer of each part
     answered: datetime | None = None         # last time all parts answered
+    silent_since: datetime | None = None     # last answer before the present or latest outage
     healthy_since: datetime | None = None    # start of the present run of answers
     missed: bool = False                     # the latest question got no answer
     fact: str = ""                           # what the latest question showed

@@ -1,0 +1,10 @@
+# A component fails five times in a day and every repair works
+10:00 PSMA starts
+10:00 from now on a restart of llmfm works in 5s
+10:30 llmfm keeps replying but its time stops
+12:30 llmfm stops answering
+14:30 llmfm stops answering
+16:30 llmfm stops answering
+18:30 llmfm stops answering
+20:30 llmfm stops answering
+21:00 end

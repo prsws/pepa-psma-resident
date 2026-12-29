@@ -1,0 +1,7 @@
+# The disk fills up, and later Postgres rejects PSMA's login
+10:30 PSMA starts
+11:00 disk is full
+15:00 disk is fine
+16:00 postgres rejects the login
+17:00 postgres accepts the login
+17:30 end

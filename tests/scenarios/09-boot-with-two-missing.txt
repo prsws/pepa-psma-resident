@@ -1,0 +1,5 @@
+# mm2010 boots; ha03 takes eight minutes and two components never start
+20:25 mm2010 boots
+20:25 ha03, ha03-matter, uptime-kuma and peanut stop answering
+20:33 ha03 and ha03-matter answer again
+20:50 end

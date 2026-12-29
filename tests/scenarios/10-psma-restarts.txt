@@ -1,0 +1,6 @@
+# PSMA itself restarts in the middle of a repair, and again after the alert
+10:30 PSMA starts
+10:42 nut stops answering
+10:47:10 PSMA restarts
+11:10 PSMA restarts
+11:40 end

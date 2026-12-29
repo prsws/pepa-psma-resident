@@ -173,6 +173,12 @@ class StatusRules(Rules):
         w.run(secs(1))
         self.assertEqual(w.status("llmfm"), S)
 
+    def test_the_older_of_two_reported_times_counts(self):
+        w = self.world()
+        w.freeze_report("ha03-matter")
+        w.run(mins(3))
+        self.assertEqual(w.status("ha03"), S)
+
     def test_an_old_reported_time_is_not_an_answer_at_startup(self):
         w = World(T0)
         w.reports["ups-logger"] = T0 - mins(30)
@@ -342,6 +348,16 @@ class WaitForOthers(Rules):  # D4 [R]
         self.assertEqual(self.after(w, Repair, "nut"), [180])
 
 
+    def test_a_hands_off_component_that_has_just_stopped_is_not_waited_for(self):
+        w = self.world()
+        w.hands_off("llmfm", lasts=mins(60))
+        w.stop("nut")
+        w.run(secs(90))
+        w.stop("llmfm")
+        w.run(secs(120))
+        self.assertEqual(self.after(w, Repair), [180])
+
+
 class WhoCounts(Rules):  # §6 last line, §10.35, §10.36
     def test_alerted_does_not_count(self):
         w = self.alerted(self.world(), "peanut")
@@ -397,9 +413,11 @@ class AttemptLimit(Rules):  # §5, §10.30
         self.assertEqual(w.handling("nut"), A)
 
     def test_time_to_an_alert_is_what_the_design_says(self):  # D3
-        for name, low, high in (("nut", 10, 12), ("postgres", 15, 18), ("ha03", 15, 18)):
+        """True for restart commands that return at once; each second they take is added 5 times."""
+        for name, low, high in (("nut", 11, 12), ("postgres", 16, 18), ("ha03", 16, 18)):
             with self.subTest(name=name):
                 w = self.world()
+                w.command_takes = secs(1)
                 w.stop(name)
                 w.run(mins(30))
                 self.assertTrue(low * 60 <= self.after(w, Mail)[0] <= high * 60)
@@ -458,6 +476,17 @@ class PostgresStartingUp(Rules):  # D4 [R]
         w.run(mins(5))
         self.assertEqual(self.after(w, Repair), [])
         self.assertEqual(self.mails(w), [])
+
+    def test_a_later_outage_gets_its_own_ten_minutes(self):
+        w = self.world()
+        w.stop("postgres", detail="starting up")
+        w.run(mins(5))
+        w.revive("postgres")
+        w.run(mins(30))
+        w.t0 = w.now
+        w.stop("postgres", detail="starting up")
+        w.run(mins(9))
+        self.assertEqual(self.after(w, Repair), [])
 
     def test_the_hold_ends_when_it_stops_saying_so(self):
         w = self.world()
@@ -690,6 +719,15 @@ class Wording(Rules):  # D7
         self.assertIn("Repairs: 10:45, ", mail.body)
         self.assertIn("PSMA has stopped repairing it and keeps checking.", mail.body)
 
+    def test_a_single_repair_still_running_says_so(self):
+        w = self.world()
+        w.command_takes = secs(120)
+        w.stop("nut")
+        w.run(mins(2))
+        w.stop("peanut")
+        w.run(mins(4))
+        self.assertIn("Repair: 10:15, still running.", w.seen(Mail)[0][1].body)
+
     def test_a_component_never_heard_from_says_so(self):
         w = World(T0, after_boot=True)
         w.stop("nut")
@@ -751,7 +789,7 @@ class HandsOffRules(Rules):  # §7, §10.35
         w = self.world()
         w.hands_off("nut", lasts=mins(30))
         w.stop("nut")
-        w.run(mins(32))
+        w.run(mins(31))
         self.assertEqual(self.after(w, Repair), [30 * 60])
         self.assertEqual(w.handling("nut"), R)
 
@@ -760,6 +798,15 @@ class HandsOffRules(Rules):  # §7, §10.35
         w.hands_off("nut", lasts=mins(30))
         w.run(mins(60))
         self.assertEqual(len(self.after(w, Repair)), 5)
+        self.assertEqual(self.mails(w), [MailKind.REPAIR_LIMIT])
+
+    def test_an_alert_after_it_is_never_kept_quiet(self):
+        w = self.alerted(self.world(), "nut")
+        w.revive("nut"); w.run(mins(2))
+        w.stop("nut"); w.run(mins(5))       # "silent again": emails about nut are now held back
+        w.t0 = w.now
+        w.hands_off("nut", lasts=mins(30))
+        w.run(mins(60))
         self.assertEqual(self.mails(w), [MailKind.REPAIR_LIMIT])
 
     def test_it_stops_a_repair_and_the_reminders(self):
@@ -841,6 +888,17 @@ class PsmaRestarts(Rules):  # D4 [R]
         w.run(mins(60))
         self.assertEqual(before, 2)
         self.assertEqual(len(self.after(w, Repair)), 5)
+        self.assertEqual(self.mails(w), [MailKind.REPAIR_LIMIT])
+
+    def test_a_command_running_at_the_restart_counts_and_is_not_doubled(self):
+        w = self.world()
+        w.command_takes = secs(60)
+        w.stop("nut")
+        w.run(secs(190))            # attempt 1 is running
+        w.start_psma()
+        self.assertEqual([a.exit_code for _, a in w.seen(RepairFinished)], [None])
+        w.run(mins(60))
+        self.assertEqual([a.number for _, a in w.seen(RepairStarted)], [1, 2, 3, 4, 5])
         self.assertEqual(self.mails(w), [MailKind.REPAIR_LIMIT])
 
     def test_a_hands_off_is_remembered(self):
