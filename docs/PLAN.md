@@ -1,6 +1,7 @@
 # PSMA resident half: implementation plan
 
-Status: proposal, 28 Dec 2026, updated after the rule review the same day. Read [DESIGN.md](DESIGN.md) first.
+Status: phase 1 done, its gate passed on 28 Dec 2026. Phase 2 has not started.
+Read [DESIGN.md](DESIGN.md) first.
 
 The order is chosen so that PSMA can watch before it can email, and email before it can restart
 anything. Each phase ends at a gate. Nothing moves past a gate without José.
@@ -24,6 +25,10 @@ Build `decide`, the data model and the settings reader. No network, files or dat
 
 **Gate:** every row of the check table below that is marked 1 passes, and José has read the
 simulator's timelines for the main scenarios.
+
+**Passed 28 Dec 2026.** 116 tests on Python 3.13 and 3.15, and José approved the
+[15 timelines](../tests/scenarios/TIMELINES.md). Reading them changed one rule (§10.41). The settings
+reader takes text; opening the file is phase 2.
 
 ## Phase 2: the edges
 
@@ -106,13 +111,14 @@ BUILT.
 ## Repository layout
 
 ```
-psma_resident/   decide.py  model.py  config.py  probes.py  state.py
+psma_resident/   decide.py  wording.py  model.py  config.py  probes.py  state.py
                  records.py  mail.py  heartbeat.py  handsoff.py  loop.py  cli.py
 repair/          psma_repair.py          (root helper, stands alone)
 sql/             schema.sql
 systemd/         psma-resident.service  psma-repair.socket  psma-repair@.service
 examples/        resident.toml.example  resident.env.example
-tests/           test_decide.py  test_edges.py  scenarios/
+tests/           test_decide.py  test_config.py  test_scenarios.py  test_edges.py
+                 world.py  simulator.py  scenarios/
 docs/            DESIGN.md  PLAN.md
 ```
 
@@ -137,8 +143,10 @@ commit to create it, since the GitHub repo is empty.
 | §5 | Outlets cannot be switched | 2 (no token, fixed command list) |
 | §6 | Four reasons for an alert (§10.40), and only those | 1, 2, 5 |
 | §6 | Daily reminder, "it's back", "silent again" | 1, 5 |
+| §6 | Late components join the "several at once" email (§10.41) | 1, 5 |
 | §6 | Alerted or hands-off does not count toward "several" | 1 |
 | §7 | Reason and end required; status still recorded; rules resume | 1, 5 |
+| §7 | A newer entry ends or extends a hands-off (§10.42) | 1, 5 |
 | §8 | Heartbeat goes outside mm2010, and silence raises an alarm | 4 |
 | §10.28 | The CyberPower entry in NUT is left alone | 2, 6 |
 
@@ -153,6 +161,7 @@ so PSMA's records would have none either.
 | # | Question | Default if not answered |
 | --- | --- | --- |
 | Q2 | Which address receives PSMA's email? | None. Needed for phase 5 |
+| Q5 | With repairs switched off (phases 4 and 5, and per component in phase 6), what should PSMA do with a silent component? Today the rules would count attempts nobody made, and the email would say "5 repairs tried" | None. Needed before phase 4 |
 
 Answered in the rule review of 28 Dec 2026: Q1, the cloud Kuma uses José's own mail server; Q3,
 systemd restarts a hung loop after 2 min; Q4, the rules are now marked **[R]** in DESIGN.md.

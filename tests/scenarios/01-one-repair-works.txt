@@ -1,0 +1,5 @@
+# One component goes silent and the first repair works
+10:30 PSMA starts
+10:30 from now on a restart of ha03 works in 25s
+10:42 ha03 stops answering
+11:15 end

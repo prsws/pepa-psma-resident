@@ -1,0 +1,7 @@
+# Planned work on Postgres with a hands-off, ended early while it is still down
+10:30 PSMA starts
+10:30 from now on a restart of postgres works in 10s
+10:40 hands-off on postgres for 2h: moving the data folder
+10:42 postgres stops answering (connection refused)
+11:15 hands-off on postgres ended early: finished early
+11:40 end

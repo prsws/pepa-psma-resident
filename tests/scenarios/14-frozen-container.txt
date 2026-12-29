@@ -1,0 +1,5 @@
+# ha03 is frozen, so Docker waits out its full time limits on every restart (60 s + 30 s)
+10:30 PSMA starts
+10:30 restart commands take 90s
+10:42 ha03 stops answering
+11:15 end

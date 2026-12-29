@@ -1,0 +1,9 @@
+# Up and down after an alert: "it's back", "silent again", then quiet until it is healthy
+10:30 PSMA starts
+10:42 nut stops answering
+11:00 nut answers again
+11:02 nut stops answering
+11:10 nut answers again
+11:14 nut stops answering
+11:25 nut answers again
+11:50 end

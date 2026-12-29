@@ -1,0 +1,6 @@
+# One component is already alerted when another one fails
+10:30 PSMA starts
+10:30 from now on a restart of uptime-kuma works in 15s
+10:42 peanut stops answering
+11:10 uptime-kuma stops answering
+11:40 end

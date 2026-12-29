@@ -1,0 +1,5 @@
+# Postgres crashes and replays its log for seven minutes
+10:30 PSMA starts
+10:42 postgres stops answering (starting up)
+10:49 postgres answers again
+11:00 end

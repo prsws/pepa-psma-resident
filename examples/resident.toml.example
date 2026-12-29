@@ -1,0 +1,30 @@
+# PSMA resident half: settings. Copy to /etc/psma-resident/resident.toml.
+# These are the starting values of docs/DESIGN.md section 3. A missing line means that value.
+# Durations: "90s", "3m", "24h", "1h 30m".
+
+[timing]
+pass_every = "30s"            # one question to every component
+probe_deadline = "8s"
+silent_after = "3m"
+grace_after_boot = "10m"
+grace_after_restart = "3m"    # only PSMA restarted
+healthy_time = "10m"          # restores the repair attempts
+heartbeat_every = "60s"
+
+[repair]
+attempts = 5
+wait_for_others = "90s"       # before a first repair, or a "several at once" email
+first_wait = "10s"            # then 20s, 40s, 80s ...
+longest_wait = "5m"
+postgres_startup = "10m"      # longest hold while Postgres says it is starting up
+command_deadline = "5m"       # a restart command with no result by then counts as finished
+
+[repair.settle]               # time to come up after a restart, before the wait begins
+default = "60s"
+ha03 = "120s"
+postgres = "120s"
+
+[alerts]
+repairs_in_a_day = 5
+reminder_every = "24h"
+silent_again_within = "10m"
