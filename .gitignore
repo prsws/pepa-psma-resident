@@ -1,6 +1,30 @@
 # Internal addresses and live findings; the GitHub repo is public
 docs/private/
 
-.idea/
+# Real settings, passwords and PSMA's own data (examples/ holds the public versions)
+*.env
+resident.toml
+state.json
+*.jsonl
 
+# Editor, assistant and code-index folders
+.idea/
+.vscode/
+.claude/
+.codegraph/
+graphify-out/
+
+# Python
 __pycache__/
+*.pyc
+.venv/
+venv/
+.pytest_cache/
+.coverage
+htmlcov/
+build/
+dist/
+*.egg-info/
+
+# macOS
+.DS_Store
