@@ -1,7 +1,7 @@
 # PSMA resident half: implementation plan
 
 Status: phase 1 done, its gate passed on 28 Dec 2026. Phase 2 done, its gate passed on
-30 Dec 2026.
+30 Dec 2026. Phase 3 done, its gate passed the same day.
 Read [DESIGN.md](DESIGN.md) first.
 
 The order is chosen so that PSMA can watch before it can email, and email before it can restart
@@ -69,9 +69,13 @@ the last change and passed; the other 34 need `psycopg2` or Docker, and had pass
 
 A small change in `prsws/pepa-psma-ups-logger`, as its own pull request. The logger touches
 `/run/psma-ups-logger/heartbeat` on every turn of its loop, including while NUT has no UPS.
-Today its `state.json` moves only when a UPS is read, so it has been still since 13 Dec 2026.
+Its `state.json` moves only when a UPS is read, so it had been still since 13 Dec 2026.
 
 **Gate:** deployed on mm2010, and the file keeps moving with no UPS connected.
+
+**Passed 30 Dec 2026.** José merged pull request 1 of that repository and installed it on mm2010. With no
+UPS connected the file moved every 10 s, watched for 50 s. It is empty: its own time is the message.
+The logger touches it at the end of each finished turn. The logger has 13 tests, 6 of them new.
 
 ## Phase 4: watch only, on mm2010
 

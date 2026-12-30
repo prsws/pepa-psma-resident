@@ -16,7 +16,7 @@ that is not enough. The arm is described in
 | --- | --- | --- |
 | 1 | The rules, with no network, files or database | Done, 28 Dec 2026 |
 | 2 | Probes, records, email, heartbeat, the `psma` command, the repair helper | Done, 30 Dec 2026 |
-| 3 | A heartbeat in the [UPS logger](https://github.com/prsws/pepa-psma-ups-logger) | Not started |
+| 3 | A heartbeat in the [UPS logger](https://github.com/prsws/pepa-psma-ups-logger) | Done, 30 Dec 2026 |
 | 4 to 6 | On the real machine: watch only, then email, then repairs one component at a time | Not started |
 | 7 | Install steps and a runbook | Not started |
 
