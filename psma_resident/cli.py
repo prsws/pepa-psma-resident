@@ -164,6 +164,8 @@ def status(_args, cfg: Settings) -> int:
     entries, _ = _read_entries(cfg)
     for e in handsoff.in_force(entries, now).values():
         print(f"Hands-off on {_name(e.scope)} until {when(e.end)}, by {e.who}: {e.reason}")
+    if cfg.switched_off:
+        print(f"Repairs are switched off for {', '.join(cfg.switched_off)}.")
     if not cfg.mail_on:
         print("Email is off: there is no mail.to in the settings.")
     if saved.outbox:

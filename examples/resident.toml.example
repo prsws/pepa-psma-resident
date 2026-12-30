@@ -13,6 +13,7 @@ healthy_time = "10m"          # restores the repair attempts
 heartbeat_every = "60s"
 
 [repair]
+switched_off = []             # like ["ha03", "nut"], or "all": an alert instead of a repair
 attempts = 5
 wait_for_others = "90s"       # before a first repair, or a "several at once" email
 first_wait = "10s"            # then 20s, 40s, 80s ...

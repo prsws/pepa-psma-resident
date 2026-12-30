@@ -7,15 +7,15 @@ that is not enough. The arm is described in
 [Pepa Looks After Itself](https://ai4aging.org/arms/self-monitoring/the-self-monitoring-arm/).
 
 > **Under construction. Do not install it yet.** All the parts exist and are tested against
-> stand-ins on one computer. It has never run on a real machine, and there is no way yet to run
-> it with repairs switched off. It is not a safety system and not a medical device.
+> stand-ins on one computer. It has never run on a real machine. It is not a safety system and
+> not a medical device.
 
 ## Where it stands
 
 | Phase | What | State |
 | --- | --- | --- |
 | 1 | The rules, with no network, files or database | Done, 28 Dec 2026 |
-| 2 | Probes, records, email, heartbeat, the `psma` command, the repair helper | Built, 29 Dec 2026. Waiting for its gate |
+| 2 | Probes, records, email, heartbeat, the `psma` command, the repair helper | Done, 30 Dec 2026 |
 | 3 | A heartbeat in the [UPS logger](https://github.com/prsws/pepa-psma-ups-logger) | Not started |
 | 4 to 6 | On the real machine: watch only, then email, then repairs one component at a time | Not started |
 | 7 | Install steps and a runbook | Not started |
@@ -42,6 +42,8 @@ These are the starting values. All of them are settings.
   there is one email instead.
 - **An alert has one of four reasons:** the repairs did not help, several components are
   silent, one needed 5 repairs in a day, or PSMA cannot save its own records.
+- **Repairs can be switched off,** for one component or for all. Then a silent component means an
+  email at once, which says that no repair was tried.
 - **After an alert:** a daily reminder while it stays silent, and an "it's back" when it answers.
 - **Hands-off:** before planned work, a person tells PSMA to leave a component alone, with a
   reason and a required end time. No repairs and no emails until then.

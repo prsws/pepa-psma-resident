@@ -24,6 +24,7 @@ SYSTEMCTL = "/usr/bin/systemctl"
 MARKS = "/run/psma-repair"   # one small file per component: when its last command started, ended
 
 LONGEST_REQUEST = 32         # bytes; every name is shorter
+MOST_READ = 65536            # bytes; what is too long is read up to here, and dropped
 REQUEST_WITHIN = 5.0         # seconds
 ALL_WITHIN = 270.0           # seconds; the loop stops waiting after 5 minutes
 LAST_LINES, LAST_CHARS = 10, 2000
@@ -55,15 +56,20 @@ class Refused(Exception):
 
 
 def read_request(fd):
-    """Exactly one listed name, with or without a newline. Anything else is refused."""
-    ends, got = time.monotonic() + REQUEST_WITHIN, b""
-    while len(got) <= LONGEST_REQUEST:
+    """Exactly one listed name, with or without a newline. Anything else is refused.
+
+    The rest of a request that is too long is read too: Linux resets a socket that is closed with
+    something unread in it, and the caller would get an error instead of the refusal.
+    """
+    ends, got, size = time.monotonic() + REQUEST_WITHIN, b"", 0
+    while size < MOST_READ:
         if not select.select([fd], [], [], max(0.0, ends - time.monotonic()))[0]:
             raise Refused("the request did not end in time")
-        more = os.read(fd, LONGEST_REQUEST + 1 - len(got))
+        more = os.read(fd, 4096)
         if not more:
             break
-        got += more
+        size += len(more)
+        got = (got + more)[:LONGEST_REQUEST + 1]  # one byte too many is enough to refuse it
     for name in COMMANDS:
         if got in (name.encode(), name.encode() + b"\n"):
             return name

@@ -132,6 +132,7 @@ class RepairDone:
     exit_code: int | None
     output: str = ""
     seconds: float | None = None  # how long it took, as the repair helper measured it
+    ran: bool = True          # False: the helper was never reached, so nothing was restarted
 
 
 @dataclass(frozen=True)
@@ -165,6 +166,7 @@ class ComponentState:
 
     attempts: list[Attempt] = field(default_factory=list)  # used up; emptied when restored
     outage_repairs: int = 0                  # attempts made in the present outage
+    not_repaired: str = ""                   # why no repair starts, when that is not the limit
     waiting_for_others: datetime | None = None
     starting_up_since: datetime | None = None
     starting_up: bool = False

@@ -1,0 +1,10 @@
+# Repairs are switched off: an alert instead of a repair, until they are switched on
+10:30 PSMA starts
+10:30 from now on a restart of ha03 works in 25s
+10:31 repairs are switched off for everything, and PSMA restarts
+10:42 ha03 stops answering
+10:43 ha03-matter stops answering
+11:30 repairs are switched on for everything, and PSMA restarts
+12:00 ha03 and ha03-matter answer again
+13:00 ha03 stops answering
+13:30 end

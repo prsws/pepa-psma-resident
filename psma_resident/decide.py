@@ -99,6 +99,9 @@ class _Pass:
             last = c.attempts[-1] if c.attempts else None
             if last is None or last.finished:
                 continue
+            if name in done and not done[name].ran:
+                self._give_back(name, c, done[name].output)
+                continue
             if name in done:
                 last.finished, last.exit_code, output, seconds = (
                     done[name].at, done[name].exit_code, done[name].output, done[name].seconds)
@@ -108,6 +111,14 @@ class _Pass:
                 continue
             self.records.append(RepairFinished(self.now, name, len(c.attempts), last.exit_code,
                                                output, seconds))
+
+    def _give_back(self, name: str, c: ComponentState, output: str):
+        """The helper was never reached. An attempt that could not happen is not counted (§10.43)."""
+        self.records.append(RepairFinished(self.now, name, len(c.attempts), None, output))
+        c.attempts.pop()
+        c.outage_repairs = max(0, c.outage_repairs - 1)
+        if c.handling is Handling.REPAIRING:
+            c.not_repaired = wording.HELPER_OUT_OF_REACH
 
     # ------------------------------------------------------------ status: facts only (§4)
 
@@ -270,6 +281,11 @@ class _Pass:
             c.waiting_for_others = c.waiting_for_others or now
             if now - c.waiting_for_others < cfg.wait_for_others:
                 return
+        if name in cfg.switched_off:
+            c.not_repaired = wording.SWITCHED_OFF
+        if c.not_repaired:  # a repair would start now, and cannot (§10.43)
+            self._alert(MailKind.REPAIR_LIMIT, [name], c.not_repaired)
+            return
         c.attempts.append(Attempt(now))
         c.outage_repairs += 1
         self.started.append(RepairStarted(now, name, used + 1))
@@ -353,6 +369,7 @@ class _Pass:
     def _forget_outage(c: ComponentState):
         c.outage_repairs = 0
         c.waiting_for_others = None
+        c.not_repaired = ""
 
     @staticmethod
     def _restore_attempts(c: ComponentState):

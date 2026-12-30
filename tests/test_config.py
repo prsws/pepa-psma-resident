@@ -4,6 +4,7 @@ import unittest
 from datetime import timedelta
 
 from psma_resident.config import Settings, SettingsError, parse_duration, read_settings
+from psma_resident.model import COMPONENTS
 
 EXAMPLE = pathlib.Path(__file__).resolve().parent.parent / "examples" / "resident.toml.example"
 
@@ -38,6 +39,13 @@ class Reading(unittest.TestCase):
         self.assertEqual([s.settle_for(c).seconds for c in ("ha03", "postgres", "nut")],
                          [180, 120, 45])
 
+    def test_repairs_can_be_switched_off(self):  # §10.43
+        self.assertEqual(Settings().switched_off, ())
+        self.assertEqual(read_settings('[repair]\nswitched_off = ["nut", "ha03"]').switched_off,
+                         ("ha03", "nut"))
+        self.assertEqual(read_settings('[repair]\nswitched_off = "all"').switched_off,
+                         tuple(COMPONENTS))
+
     def test_durations(self):
         for text, seconds in {"90s": 90, "3m": 180, "24h": 86400, "1h 30m": 5400}.items():
             with self.subTest(text=text):
@@ -55,6 +63,9 @@ class Reading(unittest.TestCase):
             "[repair]\nattempts = true": "repair.attempts",
             "[repair]\nattempts = \"5\"": "repair.attempts",
             "[repair]\nsettle = \"60s\"": "repair.settle",
+            "[repair]\nswitched_off = [\"ha3\"]": "ha3",
+            "[repair]\nswitched_off = \"ha03\"": "repair.switched_off",
+            "[repair]\nswitched_off = true": "repair.switched_off",
             "[repair.settle]\nha3 = \"60s\"": "repair.settle.ha3",
             "[timing]\nprobe_deadline = \"40s\"": "timing.probe_deadline",
             "[timing]\nsilent_after = \"20s\"": "timing.silent_after",

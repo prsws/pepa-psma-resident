@@ -2,14 +2,16 @@
 
 Status: rules reviewed with José on 28 Dec 2026. Phase 1 of [PLAN.md](PLAN.md), the rules with no I/O,
 is built, and José approved its timelines the same day. Phase 2, the edges, was built on
-29 Dec 2026 and waits for its gate; section 12 lists what building it added. Nothing runs on mm2010.
+29 Dec 2026; section 12 lists what building it added. The switch for repairs (§10.43) was added on
+30 Dec 2026, and José approved the phase that day. Nothing runs on mm2010.
 
 This turns the Notion page "PSMA — the resident half: design description (final draft)"
-into something that can be coded. That page and §10.28 to §10.42 of "Self-Monitor Design
+into something that can be coded. That page and §10.28 to §10.43 of "Self-Monitor Design
 Exploration" stay the authority. If this file disagrees with them, they win.
 
 Markers: **[D]** comes from the Notion design or from José's answers on 28 Dec 2026. **[R]** was
-proposed here and decided by José, in the rule review or at the phase 1 gate, both on 28 Dec 2026.
+proposed here and decided by José: in the rule review or at the phase 1 gate, both on 28 Dec 2026, or on
+30 Dec 2026 (§10.43).
 Anything unmarked is an implementation choice made here, and José can overrule it.
 
 ## 1. Shape
@@ -92,6 +94,7 @@ A dash marks an implementation choice.
 | Startup grace after a boot | 10 min | [D] |
 | Startup grace when only PSMA restarted | 3 min, the same as "silent after" | [R] |
 | Repair attempts | 5 | [D] |
+| Components whose repairs are switched off | none; a list, or `"all"` | [R] see section 4 |
 | Wait between attempts | 10, 20, 40, 80 s, ceiling 5 min | [D] |
 | Settling time after an attempt | 120 s for ha03 and Postgres, 60 s for the rest | [R] see below |
 | A restart command with no result counts as finished | after 5 min | – so it cannot block the next attempt |
@@ -148,6 +151,20 @@ problem that is still there when the hands-off ends is emailed then.
 **PSMA itself restarts [R].** Handling, attempts, hands-offs and unsent mail come back from the
 local copy, so an Alerted component does not cause a second email. Status starts at Waiting.
 
+**Repairs that cannot happen [R]** (§10.43). Two cases, one rule: at the moment a repair would start,
+the component becomes Alerted instead, with a reason 1 email that says why.
+
+- *Switched off* for that component in the settings: "Repairs were switched off for it, so none was
+  tried." The switch is per component, because phase 6 turns repairs on one at a time.
+- *The helper cannot be reached*, as when a person has stopped its socket. The attempt is given back,
+  not counted, and the email says that the helper could not be reached.
+
+It is the attempt limit reached with nothing left to try, so there is no new status, handling or reason.
+Everything before that moment is unchanged: the wait for others, so that several at once is still one
+email, and the hold while Postgres replays its log. Attempts made earlier in the outage are still told.
+With repairs off, the alert goes out 3 to 4.5 minutes after the last answer, plus up to one pass.
+Switching repairs on does not repair a component that is already Alerted; it must answer first.
+
 **What reason 3 counts [R].** Outages that PSMA fixed. One outage counts once, however many
 attempts it took, and only when the component answers again. An outage that was never fixed is
 reason 1, so one outage cannot send two emails. The email is sent at most once per component per
@@ -176,7 +193,8 @@ amounts to root. A separate helper does the restart:
 - A request is a component name and nothing else. The helper holds a fixed list in a root-owned
   file and runs only those commands.
 - The reply is exit code, duration and the last lines of output, which go in the repair record.
-- `systemctl stop psma-repair.socket` turns off all repairs at once while watching continues.
+- `systemctl stop psma-repair.socket` turns off all repairs at once while watching continues. The next
+  component to go silent is then an alert, not five attempts (section 4).
 
 polkit is not installed on mm2010, and sudo would mean giving up `NoNewPrivileges`; the socket
 avoids both.
@@ -290,9 +308,9 @@ a dead loop, and its message should say so.
 
 ## 11. Changes to the Notion design
 
-José decided all of them on 28 Dec 2026: the first two and the last in the rule review, the third at
-the phase 1 gate. They are entered as §10.40 to §10.42 of "Self-Monitor Design Exploration", and the
-final draft was corrected to match.
+José decided the first four on 28 Dec 2026: the first two and the fourth in the rule review, the third
+at the phase 1 gate. The last is from 30 Dec 2026. They are entered as §10.40 to §10.43 of
+"Self-Monitor Design Exploration", and the final draft was corrected to match.
 
 | Earlier entry | Change |
 | --- | --- |
@@ -300,6 +318,7 @@ final draft was corrected to match.
 | §10.36: "it's back" is sent when the component answers | Still so the first time. If it is alerted again within 10 min: one "silent again" email, and the next "it's back" waits for 10 healthy minutes |
 | §10.34: several at once get one email | The email waits up to 90 s so that late components can join it |
 | §10.35: a hands-off lasts until its end time | A newer entry can end it early or extend it |
+| §10.32: an alert when the repair limit is reached | Also when repairs are switched off or the helper cannot be reached: at once, saying that none was tried (§10.43, 30 Dec 2026) |
 
 ## 12. Added while building phase 2
 
@@ -361,9 +380,18 @@ any of them.
   `state.json` hold no secret and can be read by any local user, so `psma` works without root.
 - Hands-off entries are in `/var/lib/psma-hands-off`, outside PSMA's own folder, so that the loop
   cannot write there.
+- The helper reads a request that is too long to its end, up to 64 KiB and 5 s, and then refuses it.
+  Linux resets a socket that is closed with something unread in it, so the refusal would be lost.
 - `psma-resident.service` does not pull in `psma-repair.socket`. If it did, restarting the loop would
   switch repairs back on after a person had stopped the socket.
 
-**Not built: a switch for repairs.** What PSMA should do with a silent component while repairs are off
-is question Q5 in PLAN.md. Until it is answered, a stopped `psma-repair.socket` makes every attempt
-end without a result; the attempts are counted and the email says that repairs were tried.
+**The switch for repairs** (§10.43, built 30 Dec 2026)
+
+- `repair.switched_off` is a list of components, or `"all"`. An unknown name is refused, so a typing
+  mistake cannot leave a repair on. It is empty by default; phase 4 starts with `"all"`.
+- Settings are read only at the start, so changing it takes a restart of the loop.
+- "Cannot be reached" means that the connection to the helper's socket failed, so nothing can have run.
+  If the connection was made and then lost, a command may have run, and the attempt counts as before.
+- `psma status` and the log say which components have their repairs switched off.
+- In watch only, the log line `Alerted (repairs are switched off for it)` marks the moment a repair would
+  have started. PSMA does not act out the other four attempts: it cannot know whether they would work.

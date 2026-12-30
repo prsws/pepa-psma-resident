@@ -291,6 +291,22 @@ class RepairList(unittest.TestCase):  # D5
     def test_it_ends_before_the_loop_stops_waiting(self):
         self.assertLess(self.helper.ALL_WITHIN, Settings().command_deadline.total_seconds())
 
+    def read_from(self, size):
+        """How far the helper reads a request of this size. Linux resets a socket closed with
+        something unread in it, and the refusal is lost with it. macOS does not."""
+        with tempfile.TemporaryFile() as f:
+            f.write(b"ha03" * (size // 4))
+            f.seek(0)
+            with self.assertRaises(self.helper.Refused):
+                self.helper.read_request(f.fileno())
+            return os.lseek(f.fileno(), 0, os.SEEK_CUR)
+
+    def test_a_long_request_is_read_to_its_end(self):
+        self.assertEqual(self.read_from(20000), 20000)
+
+    def test_but_not_for_ever(self):
+        self.assertEqual(self.read_from(4 * self.helper.MOST_READ), self.helper.MOST_READ)
+
 
 class RepairReplies(WithMachine):
     def test_a_listed_name_runs_its_commands_in_order(self):
@@ -313,7 +329,7 @@ class RepairReplies(WithMachine):
         self.assertIn("already running", self.m.helper.ask(b"peanut\n")["refused"])
         self.assertEqual(len(self.m.helper.commands), 1)
 
-    def test_the_helper_out_of_reach_is_an_attempt_without_a_result(self):
+    def test_a_helper_out_of_reach_has_run_nothing(self):  # §10.43
         self.m.helper.close()
         repairs = self.loop().repairs
         repairs.socket = "/none"
@@ -323,7 +339,39 @@ class RepairReplies(WithMachine):
         until(lambda: repairs._done, what="the result")
         done, = repairs.take_done(state_)
         self.assertIsNone(done.exit_code)
+        self.assertFalse(done.ran)
+        self.assertIn("could not reach the repair helper", done.output)
+
+    def test_a_helper_that_hangs_up_may_have_run_something(self):
+        path = str(self.m.folder / "rude.sock")
+        with socket.socket(socket.AF_UNIX) as rude:
+            rude.bind(path)
+            rude.listen()
+            repairs = self.loop().repairs
+            repairs.socket = path
+            repairs.send("nut", T0)
+            rude.accept()[0].close()
+            until(lambda: repairs._done, what="the result")
+        (_, done), = repairs._done
+        self.assertTrue(done.ran)
         self.assertIn("no result from the repair helper", done.output)
+
+    def test_the_loop_with_its_socket_stopped_and_with_repairs_off(self):  # §10.43
+        for case in ("socket stopped", "switched off"):
+            with self.subTest(case=case):
+                m = Machine()
+                self.addCleanup(m.close)
+                m.settings = replace(m.settings, **(
+                    {"switched_off": ("peanut",)} if case == "switched off"
+                    else {"repair_socket": str(m.folder / "none.sock")}))
+                m.psma("hands-off", "postgres", "--for", "1h", "--reason", "there is none here")
+                m.start()
+                until(lambda: m.log.count("Waiting -> Answering") >= 6, what="the answers")
+                m.freeze("peanut")
+                until(lambda: m.mail.caught, what="the email")
+                self.assertIn("not repaired", m.mail.caught[0]["Subject"])
+                self.assertIn("none was tried", m.mail.caught[0].get_content())
+                self.assertEqual(m.helper.commands, [])
 
     def test_a_late_result_does_not_end_the_next_attempt(self):
         repairs = self.loop().repairs

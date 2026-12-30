@@ -82,11 +82,13 @@ class Repairs:
                      and tries[-1].started == attempt)
 
     def _ask(self, component: str, attempt: datetime):
-        code, output, seconds = None, "", None
+        code, output, seconds, ran = None, "", None, True
         try:
             with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
                 s.settimeout(self.seconds)
+                ran = False  # until the helper is reached, nothing can have run
                 s.connect(self.socket)
+                ran = True
                 s.sendall(component.encode() + b"\n")
                 s.shutdown(socket.SHUT_WR)
                 reply = json.loads(b"".join(iter(lambda: s.recv(65536), b"")))
@@ -95,10 +97,11 @@ class Repairs:
             else:
                 code, output, seconds = reply["exit_code"], reply["output"], reply["seconds"]
         except (OSError, ValueError, KeyError, TypeError) as e:
-            output = f"no result from the repair helper: {first_line(e)}"
+            output = (f"{'no result from' if ran else 'could not reach'} the repair helper: "
+                      f"{first_line(e)}")
         with self._lock:
             self._done.append((attempt, RepairDone(component, local_now(), code, output,
-                                                   seconds)))
+                                                   seconds, ran)))
 
     def after_a_crash(self, state: State, boot: datetime) -> dict[str, RepairDone | None]:
         """What became of the commands PSMA was waiting for when it stopped.
@@ -176,6 +179,8 @@ class Loop:
         self.saved.clean_stop = False
         if not self.cfg.mail_on:
             log("email is off: there is no mail.to in the settings")
+        if self.cfg.switched_off:
+            log(f"repairs are switched off for {', '.join(self.cfg.switched_off)}")
         if not self.heartbeat.url:
             log("the heartbeat is off: there is no HEARTBEAT_URL")
         self.carry_out(state, actions, now)

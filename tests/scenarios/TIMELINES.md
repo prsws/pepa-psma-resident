@@ -527,3 +527,87 @@ Script: [15-too-late-to-join.txt](15-too-late-to-join.txt)
                         | PSMA has stopped repairing it and keeps checking.
   11:05:00  end      2 emails, 5 repairs; ha03 Silent/Alerted; postgres Silent/Alerted; peanut Silent/Alerted
 ```
+
+## 16. Repairs are switched off: an alert instead of a repair, until they are switched on
+
+Script: [16-repairs-switched-off.txt](16-repairs-switched-off.txt)
+
+```txt
+-- 28 Dec --
+  10:30:00  psma     starts, mm2010 was already up
+> 10:30:00  event    from now on a restart of ha03 works in 25s
+  10:30:00  status   all seven: Waiting -> Answering (answered)
+> 10:31:00  event    repairs are switched off for everything, and PSMA restarts
+  10:31:00  psma     starts, mm2010 was already up
+  10:31:00  status   all seven: Answering -> Waiting (PSMA started)
+  10:31:00  status   all seven: Waiting -> Answering (answered)
+> 10:42:00  event    ha03 stops answering
+> 10:43:00  event    ha03-matter stops answering
+  10:45:00  status   ha03: Answering -> Silent (last answered 28 Dec 10:42; ha03: no answer within 8 s; ha03-matter: no answer within 8 s)
+  10:45:00  handling ha03: Normal -> Alerted (repairs are switched off for it)
+  10:45:00  EMAIL    [PSMA] ha03 silent since 10:42, not repaired  <reason 1: repair limit>
+                        | ha03 last answered 28 Dec 10:42. ha03-matter answered until 10:43.
+                        | Repairs were switched off for it, so none was tried.
+                        | PSMA keeps checking it.
+> 11:30:00  event    repairs are switched on for everything, and PSMA restarts
+  11:30:00  psma     starts, mm2010 was already up
+  11:30:00  status   ha03: Silent -> Waiting (PSMA started)
+  11:30:00  status   llmfm, postgres, uptime-kuma, nut, peanut, ups-logger: Answering -> Waiting (PSMA started)
+  11:30:00  status   llmfm, postgres, uptime-kuma, nut, peanut, ups-logger: Waiting -> Answering (answered)
+  11:33:00  status   ha03: Waiting -> Silent (last answered 28 Dec 10:42; ha03: no answer within 8 s; ha03-matter: no answer within 8 s)
+> 12:00:00  event    ha03 and ha03-matter answer again
+  12:00:30  status   ha03: Silent -> Answering (answered)
+  12:00:30  handling ha03: Alerted -> Normal (it answers)
+  12:00:30  EMAIL    [PSMA] ha03 is back  <it's back>
+                        | ha03 has answered since 28 Dec 12:00. It had been silent since 28 Dec 10:42.
+> 13:00:00  event    ha03 stops answering
+  13:03:00  status   ha03: Answering -> Silent (last answered 28 Dec 13:00; ha03: no answer within 8 s)
+  13:03:00  handling ha03: Normal -> Repairing (it is silent)
+  13:03:00  repair   ha03: attempt 1 starts
+  13:03:30  repair   ha03: attempt 1 finished, exit 0
+  13:04:00  status   ha03: Silent -> Answering (answered)
+  13:04:00  handling ha03: Repairing -> Normal (it answers)
+  13:30:00  end      2 emails, 1 repair; everything Answering/Normal
+```
+
+## 17. The repair helper is stopped by hand while PSMA is repairing
+
+Script: [17-repair-helper-stopped.txt](17-repair-helper-stopped.txt)
+
+```txt
+-- 28 Dec --
+  10:30:00  psma     starts, mm2010 was already up
+  10:30:00  status   all seven: Waiting -> Answering (answered)
+> 10:42:00  event    nut stops answering
+  10:45:00  status   nut: Answering -> Silent (last answered 28 Dec 10:42; nut: no answer within 8 s)
+  10:45:00  handling nut: Normal -> Repairing (it is silent)
+  10:45:00  repair   nut: attempt 1 starts
+  10:45:30  repair   nut: attempt 1 finished, exit 0
+  10:46:30  repair   nut: attempt 2 starts
+  10:47:00  repair   nut: attempt 2 finished, exit 0
+> 10:47:00  event    the repair helper is stopped
+  10:48:30  repair   nut: attempt 3 starts
+  10:49:00  repair   nut: attempt 3 finished, could not reach the repair helper
+  10:49:00  handling nut: Repairing -> Alerted (the repair helper could not be reached)
+  10:49:00  EMAIL    [PSMA] nut silent since 10:42, 2 repairs tried  <reason 1: repair limit>
+                        | nut last answered 28 Dec 10:42.
+                        | Repairs: 10:45, 10:46. None brought it back.
+                        | The repair helper could not be reached, so no more were tried.
+                        | PSMA has stopped repairing it and keeps checking.
+> 11:20:00  event    nut answers again
+  11:20:30  status   nut: Silent -> Answering (answered)
+  11:20:30  handling nut: Alerted -> Normal (it answers)
+  11:20:30  EMAIL    [PSMA] nut is back  <it's back>
+                        | nut has answered since 28 Dec 11:20. It had been silent since 28 Dec 10:42.
+> 11:40:00  event    nut stops answering
+  11:43:00  status   nut: Answering -> Silent (last answered 28 Dec 11:40; nut: no answer within 8 s)
+  11:43:00  handling nut: Normal -> Repairing (it is silent)
+  11:43:00  repair   nut: attempt 1 starts
+  11:43:30  repair   nut: attempt 1 finished, could not reach the repair helper
+  11:43:30  handling nut: Repairing -> Alerted (the repair helper could not be reached)
+  11:43:30  EMAIL    [PSMA] nut silent since 11:40, not repaired  <reason 1: repair limit>
+                        | nut last answered 28 Dec 11:40.
+                        | The repair helper could not be reached, so none was tried.
+                        | PSMA keeps checking it.
+  12:10:00  end      3 emails, 4 repairs; nut Silent/Alerted
+```

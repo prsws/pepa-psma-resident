@@ -51,6 +51,7 @@ class Settings:
     healthy_time: timedelta = _m(10)
     heartbeat_every: timedelta = _s(60)
     # [repair]
+    switched_off: tuple[str, ...] = ()  # components whose repairs are off (§10.43)
     attempts: int = 5
     wait_for_others: timedelta = _s(90)
     first_wait: timedelta = _s(10)
@@ -145,6 +146,9 @@ def read_settings(text: str) -> Settings:
             if where == "repair.settle":
                 values.update(_read_settle(raw))
                 continue
+            if where == "repair.switched_off":
+                values[key] = _read_switched_off(raw)
+                continue
             if section == "ask":
                 values.setdefault("ask", dict(_ASK))[key] = _address(where, key, raw)
                 continue
@@ -210,6 +214,18 @@ def _read_settle(raw) -> dict:
             raise SettingsError(f"unknown setting: {where}")
     out["settle"] = per
     return out
+
+
+def _read_switched_off(raw) -> tuple[str, ...]:
+    """"all", or a list of components. A misspelled name must not leave repairs on."""
+    if raw == "all":
+        return tuple(COMPONENTS)
+    if not isinstance(raw, list):
+        raise SettingsError('repair.switched_off must be "all" or a list of components')
+    for name in raw:
+        if name not in COMPONENTS:
+            raise SettingsError(f"unknown component in repair.switched_off: {name!r}")
+    return tuple(n for n in COMPONENTS if n in raw)
 
 
 def _text(where: str, raw) -> str:

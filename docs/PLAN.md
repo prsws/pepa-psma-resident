@@ -1,7 +1,7 @@
 # PSMA resident half: implementation plan
 
-Status: phase 1 done, its gate passed on 28 Dec 2026. Phase 2 built on 29 Dec 2026, waiting for its
-gate.
+Status: phase 1 done, its gate passed on 28 Dec 2026. Phase 2 done, its gate passed on
+30 Dec 2026.
 Read [DESIGN.md](DESIGN.md) first.
 
 The order is chosen so that PSMA can watch before it can email, and email before it can restart
@@ -46,7 +46,7 @@ Failure tests that matter most:
 
 **Gate:** full test run is green, including on Python 3.13.
 
-**Built 29 Dec 2026, not yet approved.** 211 tests on Python 3.11, 3.13 and 3.15. The units, the helper
+**Built 29 Dec 2026.** 211 tests on Python 3.11, 3.13 and 3.15. The units, the helper
 and the loop were also tried under a real systemd in a throwaway Debian 13 container, with the Python
 and `psycopg2` versions of mm2010. Choices the design did not settle are in DESIGN.md, section 12.
 
@@ -56,6 +56,14 @@ and `psycopg2` versions of mm2010. Choices the design did not settle are in DESI
 | Postgres stopped, frozen, refusing | `PostgresInTrouble`: time between passes, and work in each pass |
 | A write cut in half | `WriteCutInHalf`, and `CutInHalf` in `tests/test_edges.py` at every byte of the records file |
 | Anything but a listed name | `HelperRefuses`: 25 requests, and no command run |
+
+**Added 30 Dec 2026:** the switch for repairs (§10.43), with 20 tests more and the
+timelines 16 and 17. The helper now reads a request that is too long to its end before refusing it, with
+2 tests more (233 in all): on Linux the caller got a connection error instead of the refusal.
+
+**Passed 30 Dec 2026.** 233 tests on macOS with Python 3.11, 3.13 and 3.15, and José approved the timelines
+16 and 17 and the choices in DESIGN.md, section 12. On Linux (Python 3.13), 199 of them were run after
+the last change and passed; the other 34 need `psycopg2` or Docker, and had passed there before it.
 
 ## Phase 3: the UPS logger's heartbeat
 
@@ -67,13 +75,14 @@ Today its `state.json` moves only when a UPS is read, so it has been still since
 
 ## Phase 4: watch only, on mm2010
 
-First answer Q5 and build the switch for repairs; phase 2 left it out for that reason. Check the names
+Q5 is answered and its switch is built (§10.43). Check the names
 in the repair helper's list against mm2010. Write the install steps: user, operators group,
 `/var/lib/psma-hands-off` (writable by root and that group), and a `psma` command that runs
 `python3 -m psma_resident.cli`.
 
-Install the loop with repairs and email off. It checks, records, and sends its heartbeat. What it
-would have repaired or emailed is written to its log.
+Install the loop with repairs and email off: `switched_off = "all"`, and no `mail.to`. It checks,
+records, and sends its heartbeat. The moment a repair would have started, and the email that would
+have gone out, are written to its log.
 
 Runs for at least 7 days and must include one planned reboot. Measure:
 
@@ -88,7 +97,8 @@ Then stop the loop on purpose. **Gate:** the outside watcher reaches José withi
 
 ## Phase 5: email on
 
-Repairs stay off, so every silence ends in an email.
+Repairs stay off (`switched_off = "all"`), so every silence that is not under a hands-off ends in an
+email, 3 to 5 minutes after the last answer.
 
 Drills, each under José's eye: freeze one component; freeze three at once; put a hands-off on one
 and freeze it; block outgoing mail, then unblock it. `docker pause` is the right tool: the
@@ -98,7 +108,8 @@ container is up and does not answer, which is the case §10.33 is about.
 
 ## Phase 6: repairs on, one component at a time
 
-From least to most consequence, each with one drill before the next is enabled:
+From least to most consequence, each with one drill before the next is enabled. Replace `"all"` with
+the list of those still off, and take one name out at a time:
 
 1. PeaNUT
 2. Uptime Kuma
@@ -140,8 +151,7 @@ tests/           test_decide.py  test_config.py  test_scenarios.py  test_edges.p
 docs/            DESIGN.md  PLAN.md
 ```
 
-One pull request per phase or smaller. Nothing goes straight to `main`, except possibly a first
-commit to create it, since the GitHub repo is empty.
+One pull request per phase or smaller. Nothing goes straight to `main`.
 
 ## Check table: every rule in the design, and where it is proved
 
@@ -163,6 +173,7 @@ commit to create it, since the GitHub repo is empty.
 | §6 | Daily reminder, "it's back", "silent again" | 1, 5 |
 | §6 | Late components join the "several at once" email (§10.41) | 1, 5 |
 | §6 | Alerted or hands-off does not count toward "several" | 1 |
+| §6 | Repairs off, or the helper out of reach: an alert that claims no repair (§10.43) | 1, 2, 4, 6 |
 | §7 | Reason and end required; status still recorded; rules resume | 1, 5 |
 | §7 | A newer entry ends or extends a hands-off (§10.42) | 1, 5 |
 | §8 | Heartbeat goes outside mm2010, and silence raises an alarm | 4 |
@@ -179,7 +190,9 @@ so PSMA's records would have none either.
 | # | Question | Default if not answered |
 | --- | --- | --- |
 | Q2 | Which address receives PSMA's email? | None. Needed for phase 5 |
-| Q5 | With repairs switched off (phases 4 and 5, and per component in phase 6), what should PSMA do with a silent component? Today the rules would count attempts nobody made, and the email would say "5 repairs tried" | None. Needed before phase 4 |
+
+Answered on 30 Dec 2026: Q5, a silent component whose repairs are off becomes Alerted at the moment a
+repair would start, and the email says that none was tried (§10.43).
 
 Answered in the rule review of 28 Dec 2026: Q1, the cloud Kuma uses José's own mail server; Q3,
 systemd restarts a hung loop after 2 min; Q4, the rules are now marked **[R]** in DESIGN.md.
