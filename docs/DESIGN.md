@@ -3,7 +3,8 @@
 Status: rules reviewed with José on 28 Dec 2026. Phase 1 of [PLAN.md](PLAN.md), the rules with no I/O,
 is built, and José approved its timelines the same day. Phase 2, the edges, was built on
 29 Dec 2026; section 12 lists what building it added. The switch for repairs (§10.43) was added on
-30 Dec 2026, and José approved the phase that day. Nothing runs on mm2010.
+30 Dec 2026, and José approved the phase that day. Phase 3, the UPS logger's heartbeat, was installed
+on mm2010 the same day. Nothing else of the resident half runs there.
 
 This turns the Notion page "PSMA — the resident half: design description (final draft)"
 into something that can be coded. That page and §10.28 to §10.43 of "Self-Monitor Design
@@ -48,7 +49,7 @@ rule can be tested with a fake clock and no servers.
 
 ## 2. The question put to each component
 
-Checked live on 28 Dec 2026, except the UPS logger's heartbeat, which does not exist yet.
+Checked live on 28 Dec 2026, and the UPS logger's heartbeat on 30 Dec 2026.
 
 | Component | Question | Counts as an answer | What it must not depend on |
 | --- | --- | --- | --- |
@@ -59,7 +60,7 @@ Checked live on 28 Dec 2026, except the UPS logger's heartbeat, which does not e
 | Uptime Kuma | `GET /api/entry-page` | 200 with JSON | Its monitors, its notifications |
 | NUT | `VER` on port 3493 | a version line | Any UPS or driver |
 | PeaNUT | `GET /api/ping` | `"pong"` | NUT |
-| UPS logger | read its heartbeat file | the time in it is the time of the answer | NUT, any UPS |
+| UPS logger | read its heartbeat file | the file's own time is the time of the answer | NUT, any UPS |
 
 - **ha03 and ha03-matter are one component [D].** It answers only when both answer. The record
   says which of the two did not.
@@ -74,6 +75,9 @@ Checked live on 28 Dec 2026, except the UPS logger's heartbeat, which does not e
 - **The logger's heartbeat file lives in `/run/psma-ups-logger/`**, readable by all and cleared by a
   reboot **[R]**. Reading it from the logger's own folder would need the group that can also read
   the logger's database password. PSMA's settings get their own folder for the same reason.
+- **The heartbeat file is empty, and is touched at the end of each finished turn** of the logger's
+  loop. A logger that crashes on every turn therefore does not look healthy. systemd removes the file
+  when the logger stops.
 - **A login rejected by Postgres** is a reply, so the status stays Answering and José gets a
   reason 4 email (section 7) **[R]**. Restarting Postgres would not fix a wrong password.
 
@@ -352,8 +356,8 @@ any of them.
 - The Postgres probe also counts "in recovery mode" and "not yet accepting connections" as starting
   up. "Too many clients" and "shutting down" are silence.
 - A rejected login includes a missing role or database, and a missing access rule.
-- The UPS logger's heartbeat: the time written in the file, or the file's own time if it is empty.
-  Phase 3 decides which of the two it is.
+- The UPS logger's heartbeat: the file's own time, decided in phase 3. The probe also accepts a time
+  written in the file, which the logger does not use.
 - No redirects are followed and no proxy is used, so the reply is the component's own.
 
 **Email**
