@@ -79,10 +79,16 @@ The logger touches it at the end of each finished turn. The logger has 13 tests,
 
 ## Phase 4: watch only, on mm2010
 
-Q5 is answered and its switch is built (§10.43). Check the names
-in the repair helper's list against mm2010. Write the install steps: user, operators group,
-`/var/lib/psma-hands-off` (writable by root and that group), and a `psma` command that runs
-`python3 -m psma_resident.cli`.
+Q5 is answered and its switch is built (§10.43). The names in the repair helper's list were checked
+against mm2010.
+
+**Install steps written 30 Dec 2026, not installed.** They are in [INSTALL.md](INSTALL.md), with a `psma`
+command in `bin/psma`. Its blocks were run as they stand in throwaway containers (Debian 13 with
+systemd, Postgres 18): install, check, a stopped Postgres, a restart of the machine, update, and undo.
+Two choices made there:
+
+- The operators group is `psma-ops`, a new one. The UPS logger's group can read that logger's password.
+- `psma-repair.socket` is installed but stays off until phase 6, so repairs are off in two ways.
 
 Install the loop with repairs and email off: `switched_off = "all"`, and no `mail.to`. It checks,
 records, and sends its heartbeat. The moment a repair would have started, and the email that would
@@ -112,8 +118,9 @@ container is up and does not answer, which is the case §10.33 is about.
 
 ## Phase 6: repairs on, one component at a time
 
-From least to most consequence, each with one drill before the next is enabled. Replace `"all"` with
-the list of those still off, and take one name out at a time:
+From least to most consequence, each with one drill before the next is enabled. First enable
+`psma-repair.socket`, which is off until then. Replace `"all"` with the list of those still off, and
+take one name out at a time:
 
 1. PeaNUT
 2. Uptime Kuma
@@ -148,11 +155,12 @@ psma_resident/   decide.py  wording.py  model.py  config.py  probes.py  state.py
 repair/          psma_repair.py          (root helper, stands alone)
 sql/             schema.sql
 systemd/         psma-resident.service  psma-repair.socket  psma-repair@.service
+bin/             psma                    (the command)
 examples/        resident.toml.example  resident.env.example
 tests/           test_decide.py  test_config.py  test_scenarios.py  test_edges.py
                  test_postgres.py  test_failures.py
                  world.py  simulator.py  scenarios/  stand_ins.py  killable_loop.py
-docs/            DESIGN.md  PLAN.md
+docs/            DESIGN.md  PLAN.md  INSTALL.md
 ```
 
 One pull request per phase or smaller. Nothing goes straight to `main`.

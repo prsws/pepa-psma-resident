@@ -733,6 +733,22 @@ class Command(WithMachine):
         self.assertEqual(done.returncode, 2)
         self.assertIn("cannot read /none", done.stderr)
 
+    def test_the_installed_command_loads_only_the_installed_program(self):
+        """It runs under sudo, so what lies in the folder it is run in must not be loaded."""
+        planted = self.m.folder / "planted" / "psma_resident"
+        planted.mkdir(parents=True)
+        for name in ("__init__.py", "cli.py"):
+            (planted / name).write_text("raise SystemExit('planted')")
+        script = (ROOT / "bin/psma").read_text()
+        for installed, here in (("/opt/psma-resident", ROOT), ("/usr/bin/python3", sys.executable)):
+            self.assertEqual(script.count(installed), 1)
+            script = script.replace(installed, f'"{here}"')
+        for args in (["status"], ["hands-off", "nut", "--for", "2h", "--reason", "a new cable"]):
+            done = subprocess.run(["sh", "-c", script, "psma", "--settings", "/none", *args],
+                                  cwd=planted.parent, capture_output=True, text=True)
+            self.assertEqual((done.returncode, done.stderr.count("cannot read /none")), (2, 1),
+                             done.stderr)
+
 
 # ---------------------------------------------------------------- the loop around it all
 
