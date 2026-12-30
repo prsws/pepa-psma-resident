@@ -1,7 +1,7 @@
 # PSMA resident half: implementation plan
 
 Status: phase 1 done, its gate passed on 28 Dec 2026. Phase 2 done, its gate passed on
-30 Dec 2026. Phase 3 done, its gate passed the same day.
+30 Dec 2026. Phase 3 done, its gate passed the same day. Phase 4 running since 30 Dec 2026.
 Read [DESIGN.md](DESIGN.md) first.
 
 The order is chosen so that PSMA can watch before it can email, and email before it can restart
@@ -11,10 +11,10 @@ anything. Each phase ends at a gate. Nothing moves past a gate without José.
 
 | # | Step | Needed by |
 | --- | --- | --- |
-| J1 | Set up email through José's mail server as the cloud Kuma's notification channel | Phase 4 |
-| J2 | Create the PSMA push monitor on the cloud Kuma and attach that channel to it only. The other 33 monitors stay as they are | Phase 4 |
+| J1 (done 30 Dec 2026) | Set up email through José's mail server as the cloud Kuma's notification channel | Phase 4 |
+| J2 (done 30 Dec 2026) | Create the PSMA push monitor on the cloud Kuma and attach that channel to it only. The other 33 monitors stay as they are | Phase 4 |
 | J3 | Create the PSMA mailbox and choose the address that receives alerts | Phase 5 |
-| J4 | Run the root steps on mm2010: user, folders, database role and access rule, units. I write them; José runs or approves them | Phase 4 |
+| J4 (done 30 Dec 2026) | Run the root steps on mm2010: user, folders, database role and access rule, units. I write them; José runs or approves them | Phase 4 |
 
 ## Phase 1: the rules, with no I/O
 
@@ -82,13 +82,29 @@ The logger touches it at the end of each finished turn. The logger has 13 tests,
 Q5 is answered and its switch is built (§10.43). The names in the repair helper's list were checked
 against mm2010.
 
-**Install steps written 30 Dec 2026, not installed.** They are in [INSTALL.md](INSTALL.md), with a `psma`
+**Install steps written 30 Dec 2026.** They are in [INSTALL.md](INSTALL.md), with a `psma`
 command in `bin/psma`. Its blocks were run as they stand in throwaway containers (Debian 13 with
 systemd, Postgres 18): install, check, a stopped Postgres, a restart of the machine, update, and undo.
 Two choices made there:
 
 - The operators group is `psma-ops`, a new one. The UPS logger's group can read that logger's password.
 - `psma-repair.socket` is installed but stays off until phase 6, so repairs are off in two ways.
+
+**Running since 30 Dec 2026, 12:58.** José ran the steps on mm2010. All seven components answered on the first
+pass, the records reach Postgres, and the outside watcher received the first heartbeat at once. Its
+emails reach José: a test, and the one that said PSMA was up. Two minutes after the start, the loop used
+15 MB of memory.
+
+Still to do in this phase:
+
+- the `psma hands-off` command from José's own login. The first try, on 30 Dec 2026, did not go as
+  expected, and the cause is not known yet
+- the planned reboot
+- the time from restart to first answer. A restart shorter than 3 min leaves no record, because only
+  changes of status are recorded, so this needs a measurement of its own
+- the gate
+
+The 7 days end on 6 Jan 2027.
 
 Install the loop with repairs and email off: `switched_off = "all"`, and no `mail.to`. It checks,
 records, and sends its heartbeat. The moment a repair would have started, and the email that would

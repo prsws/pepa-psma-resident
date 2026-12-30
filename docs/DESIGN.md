@@ -4,7 +4,7 @@ Status: rules reviewed with José on 28 Dec 2026. Phase 1 of [PLAN.md](PLAN.md),
 is built, and José approved its timelines the same day. Phase 2, the edges, was built on
 29 Dec 2026; section 12 lists what building it added. The switch for repairs (§10.43) was added on
 30 Dec 2026, and José approved the phase that day. Phase 3, the UPS logger's heartbeat, was installed
-on mm2010 the same day. Nothing else of the resident half runs there.
+on mm2010 the same day. The loop has run there since that day too, watch only: repairs and email are off.
 
 This turns the Notion page "PSMA — the resident half: design description (final draft)"
 into something that can be coded. That page and §10.28 to §10.43 of "Self-Monitor Design
