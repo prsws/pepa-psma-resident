@@ -3,7 +3,9 @@
 For phase 4 of [PLAN.md](PLAN.md): **watch only**. PSMA asks, records and sends its heartbeat. It
 repairs nothing and sends no email. It is not ready for more than that yet.
 
-These steps were rehearsed in throwaway containers (Debian 13 with systemd, and PostgreSQL 18).
+These steps were rehearsed in throwaway containers (Debian 13 with systemd, and PostgreSQL 18). Steps 1 to 5
+were then used on the real machine on 30 Dec 2026, with a password chosen by hand in step 3. The update and
+the undo have been run only in containers.
 
 ## Before you begin
 

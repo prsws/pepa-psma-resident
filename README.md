@@ -6,9 +6,9 @@ check whether PSMA's own components answer, restart one that stops, and email a 
 that is not enough. The arm is described in
 [Pepa Looks After Itself](https://ai4aging.org/arms/self-monitoring/the-self-monitoring-arm/).
 
-> **Under construction. Do not install it yet.** All the parts exist and are tested against
-> stand-ins on one computer. It has never run on a real machine. It is not a safety system and
-> not a medical device.
+> **Under construction. Do not install it yet.** It has run on one real machine since 30 Dec 2026,
+> and there it only watches. Its email and its repairs have been tested only against stand-ins. It is
+> not a safety system and not a medical device.
 
 ## Where it stands
 
@@ -17,7 +17,8 @@ that is not enough. The arm is described in
 | 1 | The rules, with no network, files or database | Done, 28 Dec 2026 |
 | 2 | Probes, records, email, heartbeat, the `psma` command, the repair helper | Done, 30 Dec 2026 |
 | 3 | A heartbeat in the [UPS logger](https://github.com/prsws/pepa-psma-ups-logger) | Done, 30 Dec 2026 |
-| 4 to 6 | On the real machine: watch only, then email, then repairs one component at a time | Install steps for watch only written and rehearsed, not installed |
+| 4 | On the real machine, watch only | Running since 30 Dec 2026, for at least 7 days |
+| 5 and 6 | On the real machine: email, then repairs one component at a time | Not started |
 | 7 | Install steps and a runbook | Not started |
 
 Each phase ends at a gate that a person has to approve. The details are in
