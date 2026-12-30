@@ -17,7 +17,7 @@ that is not enough. The arm is described in
 | 1 | The rules, with no network, files or database | Done, 28 Dec 2026 |
 | 2 | Probes, records, email, heartbeat, the `psma` command, the repair helper | Done, 30 Dec 2026 |
 | 3 | A heartbeat in the [UPS logger](https://github.com/prsws/pepa-psma-ups-logger) | Done, 30 Dec 2026 |
-| 4 to 6 | On the real machine: watch only, then email, then repairs one component at a time | Not started |
+| 4 to 6 | On the real machine: watch only, then email, then repairs one component at a time | Install steps for watch only written and rehearsed, not installed |
 | 7 | Install steps and a runbook | Not started |
 
 Each phase ends at a gate that a person has to approve. The details are in
@@ -107,8 +107,10 @@ missing they fail and say so; `PSMA_SKIP_DOCKER=1` leaves those tests out on pur
 | `psma_resident/records.py` | Records into Postgres, or into a file while Postgres fails |
 | `psma_resident/mail.py`, `heartbeat.py` | Email, and the sign of life to a monitor elsewhere |
 | `psma_resident/handsoff.py`, `cli.py` | Hands-off entries, and the `psma` command |
+| `bin/psma` | What makes `psma` a command on the machine |
 | `repair/psma_repair.py` | The only part that runs as root: a fixed list of restarts |
 | `sql/schema.sql`, `systemd/` | The tables and the units, for phase 4 |
+| `docs/INSTALL.md` | How to install it for phase 4, check it, update it and undo it |
 | `examples/` | Every setting with its starting value, and the file for the passwords |
 | `tests/simulator.py` | Plays a script and prints the timeline |
 | `tests/stand_ins.py` | A make-believe machine: seven components, a mail server, Postgres |

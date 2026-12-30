@@ -1,0 +1,5 @@
+#!/bin/sh
+# The psma command. Copy to /usr/local/bin/psma (docs/INSTALL.md).
+# -P: Python would otherwise load modules from the folder it is run in, as root under sudo.
+# -B: no compiled files, which "sudo psma" would leave in the program's folder.
+PYTHONPATH=/opt/psma-resident exec /usr/bin/python3 -P -B -m psma_resident.cli "$@"
