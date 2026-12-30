@@ -1,0 +1,7 @@
+# The repair helper is stopped by hand while PSMA is repairing
+10:30 PSMA starts
+10:42 nut stops answering
+10:47 the repair helper is stopped
+11:20 nut answers again
+11:40 nut stops answering
+12:10 end

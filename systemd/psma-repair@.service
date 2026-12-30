@@ -1,0 +1,24 @@
+[Unit]
+Description=PSMA repair: one request
+Documentation=https://github.com/prsws/pepa-psma-resident
+CollectMode=inactive-or-failed
+
+[Service]
+Type=simple
+# As root: it restarts containers and services. The file must be owned by root and writable by
+# nobody else, because the list of commands is in it.
+ExecStart=/usr/bin/python3 -I /opt/psma-resident/repair/psma_repair.py
+StandardInput=socket
+StandardOutput=socket
+StandardError=journal
+# The helper stops its own commands after 270 s.
+RuntimeMaxSec=300
+RuntimeDirectory=psma-repair
+RuntimeDirectoryMode=0755
+RuntimeDirectoryPreserve=yes
+UMask=0022
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+NoNewPrivileges=true
+RestrictAddressFamilies=AF_UNIX

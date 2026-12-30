@@ -82,6 +82,13 @@ class Script:
             w.hands_off(m[1], lasts=parse_duration(m[2]), reason=m[3])
         elif m := re.fullmatch(r"hands-off on (\S+) ended early: (.+)", event):
             w.end_hands_off(m[1], m[2])
+        elif m := re.fullmatch(r"repairs are switched off for (.+), and PSMA restarts", event):
+            w.switch_repairs(tuple(COMPONENTS) if m[1] == "everything" else
+                             tuple(self.component(n) for n in m[1].split(" and ")))
+        elif event == "repairs are switched on for everything, and PSMA restarts":
+            w.switch_repairs(())
+        elif event in ("the repair helper is stopped", "the repair helper is started"):
+            w.helper_up = event.endswith("started")
         elif event in PROBLEMS:
             w.problems.add(PROBLEMS[event])
         elif event in ("disk is fine", "postgres accepts the login"):

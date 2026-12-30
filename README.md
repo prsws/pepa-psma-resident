@@ -6,16 +6,16 @@ check whether PSMA's own components answer, restart one that stops, and email a 
 that is not enough. The arm is described in
 [Pepa Looks After Itself](https://ai4aging.org/arms/self-monitoring/the-self-monitoring-arm/).
 
-> **Under construction. It does not run yet.** Only the rules and a simulator exist. There is
-> nothing to install: no probes, no restarts, no email. It is not a safety system and not a
-> medical device.
+> **Under construction. Do not install it yet.** All the parts exist and are tested against
+> stand-ins on one computer. It has never run on a real machine. It is not a safety system and
+> not a medical device.
 
 ## Where it stands
 
 | Phase | What | State |
 | --- | --- | --- |
 | 1 | The rules, with no network, files or database | Done, 28 Dec 2026 |
-| 2 | Probes, records, email, heartbeat, the `psma` command, the repair helper | Not started |
+| 2 | Probes, records, email, heartbeat, the `psma` command, the repair helper | Done, 30 Dec 2026 |
 | 3 | A heartbeat in the [UPS logger](https://github.com/prsws/pepa-psma-ups-logger) | Not started |
 | 4 to 6 | On the real machine: watch only, then email, then repairs one component at a time | Not started |
 | 7 | Install steps and a runbook | Not started |
@@ -42,6 +42,8 @@ These are the starting values. All of them are settings.
   there is one email instead.
 - **An alert has one of four reasons:** the repairs did not help, several components are
   silent, one needed 5 repairs in a day, or PSMA cannot save its own records.
+- **Repairs can be switched off,** for one component or for all. Then a silent component means an
+  email at once, which says that no repair was tried.
 - **After an alert:** a daily reminder while it stays silent, and an "it's back" when it answers.
 - **Hands-off:** before planned work, a person tells PSMA to leave a component alone, with a
   reason and a required end time. No repairs and no emails until then.
@@ -83,8 +85,13 @@ in each are in [TIMELINES.md](tests/scenarios/TIMELINES.md). To write your own, 
 ## Tests
 
 ```sh
-python3 -m unittest discover -t . -s tests -v
+python3 -m unittest discover -t . -s tests
 ```
+
+About a minute, on Python 3.11 or newer. They need `psycopg2` (`pip install psycopg2-binary`),
+`openssl`, and Docker running: they start one throwaway Postgres 18 container and remove it at the
+end. Nothing outside the computer is contacted and no email is sent. If Docker or `psycopg2` is
+missing they fail and say so; `PSMA_SKIP_DOCKER=1` leaves those tests out on purpose.
 
 ## What is here
 
@@ -94,16 +101,27 @@ python3 -m unittest discover -t . -s tests -v
 | `psma_resident/model.py` | The components and the data the rules work on |
 | `psma_resident/config.py` | Reads the settings, and refuses a misspelled one |
 | `psma_resident/wording.py` | The words of the emails |
-| `examples/resident.toml.example` | Every setting, with its starting value |
+| `psma_resident/loop.py` | The always-on loop: ask, decide, save, act |
+| `psma_resident/probes.py` | The question put to each component |
+| `psma_resident/state.py` | The local copy, `state.json` |
+| `psma_resident/records.py` | Records into Postgres, or into a file while Postgres fails |
+| `psma_resident/mail.py`, `heartbeat.py` | Email, and the sign of life to a monitor elsewhere |
+| `psma_resident/handsoff.py`, `cli.py` | Hands-off entries, and the `psma` command |
+| `repair/psma_repair.py` | The only part that runs as root: a fixed list of restarts |
+| `sql/schema.sql`, `systemd/` | The tables and the units, for phase 4 |
+| `examples/` | Every setting with its starting value, and the file for the passwords |
 | `tests/simulator.py` | Plays a script and prints the timeline |
+| `tests/stand_ins.py` | A make-believe machine: seven components, a mail server, Postgres |
 
 ## Known limits
 
 - Two unrelated failures at the same moment get an email and no repair.
 - A component that turns silent more than 90 seconds after several others is treated as a
   separate failure.
-- PSMA will run on the machine it watches, so it cannot report that machine's death. A
-  heartbeat to a monitor elsewhere is planned for that.
+- PSMA will run on the machine it watches, so it cannot report that machine's death. Its
+  heartbeat goes to a monitor elsewhere for that.
+- If PSMA is killed in the instant after the mail server takes an email and before that is saved,
+  the email is sent twice, with the same Message-ID.
 
 More are in [docs/DESIGN.md](docs/DESIGN.md), section 10.
 

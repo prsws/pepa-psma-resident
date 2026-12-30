@@ -3,6 +3,7 @@
 It answers PSMA's questions, carries out its repairs, and keeps everything `decide` asked for
 in `log` as (time, action). Nothing here waits, connects or reads the real clock.
 """
+from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 
 from psma_resident.config import Settings
@@ -33,6 +34,8 @@ class World:
         self.problems: set[Problem] = set()
         self.works: dict[str, timedelta | None] = {} # restart: time to answer; None: no help
         self.command_takes = secs(20)
+        self.helper_up = True
+        self._not_run: list[tuple[datetime, str]] = []
         self._hands_offs: list[HandsOff] = []
         self._busy: list[tuple[datetime, str]] = []  # restart commands running
         self._up_at: dict[str, datetime] = {}        # component -> when it will answer
@@ -60,7 +63,7 @@ class World:
         self.reports[part] = self.now
 
     def start_psma(self, after_boot=False):
-        self._busy = []  # their results have nobody to go to
+        self._busy, self._not_run = [], []  # their results have nobody to go to
         self.state, actions = start(self.state, self.now, after_boot, self.settings)
         self.log += [(self.now, a) for a in actions]
         self.next_pass = self.now
@@ -76,6 +79,11 @@ class World:
         self._ids += 1
         self._hands_offs.append(HandsOff.end_now(id=f"h{self._ids}", scope=scope, reason=reason,
                                                  who="jose", now=self.now))
+
+    def switch_repairs(self, off: tuple[str, ...]):
+        """A person changed the settings and restarted PSMA, as it reads them only at the start."""
+        self.settings = replace(self.settings, switched_off=off)
+        self.start_psma()
 
     # ---- time
 
@@ -96,6 +104,9 @@ class World:
                 self.revive(*COMPONENTS[name].parts)
                 del self._up_at[name]
         done = tuple(RepairDone(name, at, 0) for at, name in self._busy if at <= now)
+        done += tuple(RepairDone(name, at, None, "could not reach the repair helper", ran=False)
+                      for at, name in self._not_run)
+        self._not_run = []
         self._busy = [(at, name) for at, name in self._busy if at > now]
 
         seen = Seen(answers={p: self._ask(p) for p in PARTS},
@@ -115,6 +126,9 @@ class World:
         return Answer(self.reports.get(part, self.now))
 
     def _restart(self, name):
+        if not self.helper_up:
+            self._not_run.append((self.now, name))
+            return
         finished = self.now + self.command_takes
         self._busy.append((finished, name))
         comes_up = self.works.get(name)

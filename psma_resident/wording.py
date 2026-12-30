@@ -5,6 +5,11 @@ from .config import Settings
 from .model import COMPONENTS, ComponentState, Problem, State
 
 
+# Why a component is not repaired, when that is not the repair limit (§10.43).
+SWITCHED_OFF = "repairs are switched off for it"
+HELPER_OUT_OF_REACH = "the repair helper could not be reached"
+
+
 def clock(t: datetime, now: datetime) -> str:
     """10:42 today, 28 Dec 10:42 on any other day."""
     t = t.astimezone(now.tzinfo)
@@ -61,11 +66,18 @@ def _lines(state: State, names: list[str], now: datetime, cfg: Settings) -> list
         out.append(_last_answers(state, n, now, cfg))
         if state.components[n].attempts:
             out.append(_repairs(state.components[n], now))
+        if why := state.components[n].not_repaired:
+            none = "no more were" if state.components[n].attempts else "none was"
+            # Past tense: a reminder may go out after repairs were switched on again.
+            why = why.replace(" are ", " were ")
+            out.append(f"{why[0].upper()}{why[1:]}, so {none} tried.")
     return out
 
 
 def _tried(c: ComponentState) -> str:
     n = len(c.attempts)
+    if not n:
+        return "not repaired"
     return f"{n} repair{'' if n == 1 else 's'} tried"
 
 
@@ -73,7 +85,8 @@ def repair_limit(state, name, now, cfg):
     c = state.components[name]
     return (f"[PSMA] {name} silent since {clock(c.silent_since, now)}, {_tried(c)}",
             "\n".join(_lines(state, [name], now, cfg)
-                      + ["PSMA has stopped repairing it and keeps checking."]))
+                      + ["PSMA has stopped repairing it and keeps checking." if c.attempts
+                         else "PSMA keeps checking it."]))
 
 
 def several(state, names, now, cfg):

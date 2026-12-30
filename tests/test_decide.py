@@ -571,6 +571,177 @@ class AttemptLimit(Rules):  # §5, §10.30
         self.assertEqual(len(self.after(w, Repair)), 1)
 
 
+class RepairsOff(Rules):  # §10.43
+    def off(self, *names, **kw):
+        return self.world(settings=Settings(switched_off=names or tuple(COMPONENTS)), **kw)
+
+    def test_an_alert_at_the_moment_a_repair_would_start(self):
+        w = self.off()
+        w.stop("nut")
+        w.run(mins(30))
+        self.assertEqual(self.after(w, RepairStarted), [])
+        self.assertEqual(self.after(w, Repair), [])
+        self.assertEqual(self.after(w, Mail), [180])
+        self.assertEqual(self.mails(w), [MailKind.REPAIR_LIMIT])
+        self.assertEqual(w.handling("nut"), A)
+
+    def test_the_email_claims_no_repair(self):
+        w = self.off()
+        w.stop("nut")
+        w.run(mins(5))
+        mail = w.seen(Mail)[-1][1]
+        self.assertTrue(mail.subject.endswith(", not repaired"), mail.subject)
+        self.assertIn("Repairs were switched off for it, so none was tried.", mail.body)
+        self.assertNotIn("stopped repairing", mail.body)
+
+    def test_the_handling_record_says_why(self):
+        w = self.off()
+        w.stop("nut")
+        w.run(mins(5))
+        self.assertIn("switched off", w.seen(HandlingChange, "nut")[-1][1].reason)
+
+    def test_the_others_are_still_repaired(self):
+        w = self.off("peanut")
+        w.stop("nut")
+        w.run(mins(4))
+        self.assertEqual([a.component for _, a in w.seen(Repair)], ["nut"])
+
+    def test_it_waits_for_others_so_that_several_is_still_one_email(self):
+        w = self.off()
+        w.stop("nut")
+        w.run(secs(60))
+        w.stop("peanut")
+        w.run(mins(10))
+        self.assertEqual(self.after(w, Mail), [240])
+        self.assertEqual(self.mails(w), [MailKind.SEVERAL])
+
+    def test_ninety_seconds_at_most(self):
+        w = self.off()
+        w.stop("nut")
+        w.run(secs(150))
+        w.stop("peanut")
+        w.run(secs(120))
+        self.assertEqual(self.after(w, Mail), [270])
+
+    def test_postgres_replaying_its_log_is_given_the_same_ten_minutes(self):
+        w = self.off()
+        w.stop("postgres", detail="starting up")
+        w.run(mins(9))
+        self.assertEqual(self.mails(w), [])
+        w.run(mins(5))
+        self.assertEqual(self.mails(w), [MailKind.REPAIR_LIMIT])
+
+    def test_a_hands_off_covers_it(self):
+        w = self.off()
+        w.hands_off("nut", lasts=mins(60))
+        w.stop("nut")
+        w.run(mins(50))
+        self.assertEqual(self.mails(w), [])
+
+    def test_reminder_and_back_are_the_same_as_for_any_alert(self):
+        w = self.off()
+        w.stop("nut")
+        w.run(DAY + mins(10))
+        w.revive("nut")
+        w.run(mins(1))
+        self.assertEqual(self.mails(w), [MailKind.REPAIR_LIMIT, MailKind.REMINDER, MailKind.BACK])
+
+    def test_it_is_never_counted_as_fixed_by_psma(self):
+        w = self.off()
+        for _ in range(6):
+            w.stop("nut")
+            w.run(mins(5))
+            w.revive("nut")
+            w.run(mins(15))
+        self.assertNotIn(MailKind.TOO_MANY_REPAIRS, self.mails(w))
+
+    def test_switched_on_while_alerted_it_is_repaired_only_after_it_has_answered(self):
+        w = self.off()
+        w.stop("nut")
+        w.run(mins(5))
+        w.switch_repairs(())
+        w.run(mins(60))
+        self.assertEqual(w.seen(Repair), [])
+        self.assertEqual(w.handling("nut"), A)
+        w.revive("nut")
+        w.run(mins(1))
+        w.stop("nut")
+        w.run(mins(4))
+        self.assertEqual(len(w.seen(Repair)), 1)
+
+    def test_switched_off_during_an_outage_the_attempts_made_are_told(self):
+        w = self.world()
+        w.stop("nut")
+        w.run(mins(4))
+        self.assertEqual(len(w.seen(Repair)), 1)
+        w.switch_repairs(("nut",))
+        w.run(mins(10))
+        self.assertEqual(len(w.seen(Repair)), 1)
+        mail = w.seen(Mail)[-1][1]
+        self.assertTrue(mail.subject.endswith(", 1 repair tried"), mail.subject)
+        self.assertIn("so no more were tried.", mail.body)
+
+
+class HelperOutOfReach(Rules):  # §10.43: the socket was stopped by a person
+    def test_the_attempt_is_given_back_and_the_email_says_so(self):
+        w = self.world()
+        w.helper_up = False
+        w.stop("nut")
+        w.run(mins(30))
+        self.assertEqual(self.after(w, Repair), [180])
+        self.assertEqual(self.after(w, Mail), [210])
+        mail = w.seen(Mail)[-1][1]
+        self.assertTrue(mail.subject.endswith(", not repaired"), mail.subject)
+        self.assertIn("The repair helper could not be reached, so none was tried.", mail.body)
+        self.assertEqual(w.state.components["nut"].attempts, [])
+
+    def test_the_record_still_shows_the_request_and_its_end(self):
+        w = self.world()
+        w.helper_up = False
+        w.stop("nut")
+        w.run(mins(5))
+        self.assertEqual(len(w.seen(RepairStarted)), 1)
+        (_, done), = w.seen(RepairFinished)
+        self.assertIsNone(done.exit_code)
+        self.assertIn("could not reach", done.output)
+
+    def test_attempts_made_before_it_are_told(self):
+        w = self.world()
+        w.stop("nut")
+        w.run(mins(4))
+        w.helper_up = False
+        w.run(mins(10))
+        mail = w.seen(Mail)[-1][1]
+        self.assertTrue(mail.subject.endswith(", 1 repair tried"), mail.subject)
+        self.assertIn("so no more were tried.", mail.body)
+
+    def test_the_next_outage_starts_afresh(self):
+        w = self.world()
+        w.helper_up = False
+        w.stop("nut")
+        w.run(mins(5))
+        w.revive("nut")
+        w.run(mins(1))
+        w.helper_up = True
+        w.works["nut"] = secs(5)
+        w.stop("nut")
+        w.run(mins(5))
+        self.assertEqual((w.status("nut"), w.handling("nut")), (OK, N))
+
+    def test_a_hands_off_in_the_same_moment_leaves_nothing_behind(self):
+        """The result comes in under the hands-off; when that ends, a repair is tried again."""
+        w = self.world()
+        w.helper_up = False
+        w.stop("nut")
+        w.run(mins(3))
+        w.hands_off("nut", lasts=mins(10))
+        w.run(mins(5))
+        w.helper_up = True
+        w.run(mins(6))
+        self.assertEqual(len(w.seen(Repair)), 2)
+        self.assertEqual(self.mails(w), [])
+
+
 class PostgresStartingUp(Rules):  # D4 [R]
     def test_the_repair_is_held_for_ten_minutes_at_most(self):
         w = self.world()

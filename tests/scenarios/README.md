@@ -23,6 +23,10 @@ The first `#` line is the title. The first event is `PSMA starts` or `mm2010 boo
 | | `11:15 hands-off on ha03 ended early: finished early` |
 | PSMA cannot save | `disk is full`, `disk is read-only`, `disk is fine` |
 | | `postgres rejects the login`, `postgres accepts the login` |
+| Repairs switched off, or on again | `repairs are switched off for ha03 and nut, and PSMA restarts` |
+| | `repairs are switched off for everything, and PSMA restarts` |
+| | `repairs are switched on for everything, and PSMA restarts` |
+| The repair helper | `the repair helper is stopped`, `the repair helper is started` |
 | PSMA or the machine restarts | `PSMA restarts`, `mm2010 boots` |
 
 `ha03` and `ha03-matter` stop separately. `everything` means all of them. A reply of `starting up`
